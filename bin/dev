@@ -90,8 +90,11 @@ if [[ -n "$WORKTREE_BRANCH" ]]; then
 fi
 
 [[ -z "$SESSION_NAME" ]] && SESSION_NAME="$(basename "$WORK_DIR")"
+# '.' and ':' are target separators in tmux, so `-t .setup:dev` can't resolve
+SESSION_NAME="${SESSION_NAME//[.:]/_}"
 
-if [[ -z "$DEV_CMD" ]]; then
+# no package.json → no default: `pnpm dev` would fall through to this script and spawn a nested session
+if [[ -z "$DEV_CMD" && -f "$WORK_DIR/package.json" ]]; then
   if   [[ -f "$WORK_DIR/bun.lock" ]];        then DEV_CMD="bun dev"
   elif [[ -f "$WORK_DIR/pnpm-lock.yaml" ]];  then DEV_CMD="pnpm dev"
   elif [[ -f "$WORK_DIR/package-lock.json" ]]; then DEV_CMD="npm run dev"
@@ -119,10 +122,10 @@ TEST_CMD=""
 grep -q '"test:ui"' package.json 2>/dev/null && DEV_CMD="pnpm dev" && TEST_CMD="pnpm test:ui"
 
 tmux new-window -t "$SESSION_NAME" -n dev
-tmux send-keys -t "$SESSION_NAME":dev 'a' C-m
+tmux send-keys -t "$SESSION_NAME":dev 'a -c' C-m
 sleep 0.1
 tmux split-window -h -l 20% -t "$SESSION_NAME":dev
-tmux send-keys -t "$SESSION_NAME":dev.2 "$DEV_CMD" C-m
+[[ -n "$DEV_CMD" ]] && tmux send-keys -t "$SESSION_NAME":dev.2 "$DEV_CMD" C-m
 sleep 0.1
 tmux split-window -v -t "$SESSION_NAME":dev.2
 [[ -n "$TEST_CMD" ]] && tmux send-keys -t "$SESSION_NAME":dev.3 "$TEST_CMD" C-m
