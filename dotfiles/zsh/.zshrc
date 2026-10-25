@@ -29,7 +29,7 @@ setopt hist_ignore_all_dups hist_reduce_blanks
 alias v="nvim"
 alias lg="lazygit"
 alias ld="lazydocker"
-alias zc='dev --dir "$SETTHEMACUP" --name config'
+alias zc='dev --dir "$SETTHEMACUP" --name 2-config'
 alias zs="omz reload"
 
 # --local scope: only affects the current repo, never bleeds across projects
@@ -57,13 +57,15 @@ function update() {
   setup --only dotfiles --yes && omz reload
 }
 
-# Alt+Q: cycle Pokemon background
-_pokemon_bg_widget() {
-  pokemon-bg
-  zle reset-prompt
-}
-zle -N _pokemon_bg_widget
-bindkey '\eq' _pokemon_bg_widget
+# Alt+Q: cycle Pokemon background (features.pokemon links pokemon-bg)
+if (( $+commands[pokemon-bg] )); then
+  _pokemon_bg_widget() {
+    pokemon-bg
+    zle reset-prompt
+  }
+  zle -N _pokemon_bg_widget
+  bindkey '\eq' _pokemon_bg_widget
+fi
 
 # gh: $WORK_GH_USER under $WORK_DIR, the active gh account (personal) elsewhere
 if [[ -n ${WORK_GH_USER:-} && -n ${WORK_DIR:-} ]]; then
