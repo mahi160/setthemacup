@@ -205,7 +205,7 @@ cd installer && pnpm test && pnpm typecheck
 - `~/.gitconfig` is stowed from `dotfiles/git/` and holds **no identity**. It includes `~/.gitconfig.local`, generated from `private.env` with `[user]` and an `includeIf "gitdir:$WORK_DIR/"` → `~/.gitconfig.work`
 - `gh`: the active account is personal. Under `$WORK_DIR`, `.zshrc` exports `GH_TOKEN` for `WORK_GH_USER` (a chpwd hook), and leaving the folder unsets it
 - Delta uses `syntax-theme = ansi`, so diffs follow the terminal theme
-- `~/.ssh/config` is stowed; it includes `~/.ssh/config.local` (generated work host alias)
+- `~/.ssh/config` is stowed; `github.com` uses the personal key with `IdentitiesOnly yes`. `~/.gitconfig.work` sets `core.sshCommand` to the work key, so work remotes stay plain `git@github.com:` and the folder picks the account
 - Global ignore: `~/.gitignore_global` (stowed from `dotfiles/git/`)
 
 ### lazygit
