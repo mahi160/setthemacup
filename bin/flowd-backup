@@ -8,11 +8,9 @@ set -euo pipefail
 
 JOURNAL="${FLOWD_JOURNAL:-$HOME/.local/share/flowd/journal}"
 GH=/opt/homebrew/bin/gh
-PRIVATE_ENV="$HOME/.config/setthemacup/private.env"
-# shellcheck source=/dev/null
-[[ -f "$PRIVATE_ENV" ]] && { set -a; source "$PRIVATE_ENV"; set +a; }
-
-machine="${FLOWD_MACHINE:-$(hostname -s | tr '[:upper:]' '[:lower:]')}"
+# Same machine name the daemon writes under (config.yaml is generated from config.json)
+machine="$(sed -n 's/^machine_name: *//p' "$HOME/.config/flowd/config.yaml" 2>/dev/null)"
+machine="${machine:-$(hostname -s | tr '[:upper:]' '[:lower:]')}"
 db="$JOURNAL/$machine/flowd.db"
 [[ -f "$db" ]] || { echo "flowd-backup: no database at $db"; exit 0; }
 
