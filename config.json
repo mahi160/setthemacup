@@ -1,0 +1,7 @@
+{
+  "git": { "name": "mahi160", "email": "omarsifat288@gmail.com" },
+  "work": { "dir": "~/Documents/Coding/Work", "gitName": "", "gitEmail": "", "sshKey": "work_ed25519" },
+  "smb": {},
+  "flowd": { "journalRemote": "", "machine": "macbook" },
+  "features": { "flowd": true, "vpn": true, "pokemon": true, "display": true, "piNotifyIcon": true, "claudeTmux": true }
+}
