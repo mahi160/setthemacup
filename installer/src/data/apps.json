@@ -18,7 +18,9 @@
     {"name":"lazysql","category":"Dev","desc":"SQL TUI — MySQL, PostgreSQL, SQLite, MSSQL"},
     {"name":"terminal-notifier","category":"System","desc":"Notifications from pi"},
     {"name":"mole","category":"System","desc":"Disk analyzer + app uninstaller (`mo analyze`, `mo uninstall`) — run by hand"},
-    {"name":"openfortivpn","category":"System","desc":"FortiGate VPN with SAML/SSO (`vpn`)"}
+    {"name":"openfortivpn","category":"System","desc":"FortiGate VPN with SAML/SSO (`vpn`)"},
+    {"name":"mpv","category":"Inbox","desc":"Media player based on MPlayer and mplayer2"},
+    {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"}
   ],
   "casks": [
     {"name":"ghostty","category":"Terminal","desc":"Terminal"},
