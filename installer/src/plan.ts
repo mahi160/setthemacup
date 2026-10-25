@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import type { Config } from './lib/config.ts';
 import type { Step } from './types.ts';
 
 export interface Args {
@@ -38,10 +39,17 @@ export function parse(argv: string[]): Args {
   };
 }
 
-/** Steps to run, in registry order. Required steps always run. Throws on unknown ids. */
-export function select(steps: Step[], { only, skip }: Pick<Args, 'only' | 'skip'>): Step[] {
+/** Steps this config offers: those of disabled features are hidden. */
+export const available = (steps: Step[], features: Config['features']) => steps.filter((s) => !s.feature || features[s.feature]);
+
+/** Steps to run, in registry order. Required steps always run. Throws on unknown or disabled ids. */
+export function select(all: Step[], { only, skip }: Pick<Args, 'only' | 'skip'>, features: Config['features']): Step[] {
+  const off = all.find((s) => s.feature && !features[s.feature] && only.includes(s.id));
+  if (off) throw new Error(`${off.id} is off: set features.${off.feature} to true in config.json`);
+  const steps = available(all, features);
   const known = new Set(steps.map((s) => s.id));
-  const unknown = [...only, ...skip].filter((id) => !known.has(id));
+  // Skipping a hidden step is a no-op, not an error
+  const unknown = [...only, ...skip].filter((id) => !known.has(id) && !all.some((s) => s.id === id));
   if (unknown.length) throw new Error(`unknown step: ${unknown.join(', ')} (known: ${[...known].join(', ')})`);
   return steps.filter((s) => s.required || ((!only.length || only.includes(s.id)) && !skip.includes(s.id)));
 }

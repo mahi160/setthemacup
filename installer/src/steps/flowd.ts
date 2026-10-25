@@ -12,12 +12,12 @@ const BACKUP = join(homedir(), 'flowd-backup.zip');
 
 const journal = (ctx: Ctx) => join(ctx.home, '.local/share/flowd/journal');
 const configPath = (ctx: Ctx) => join(ctx.home, '.config/flowd/config.yaml');
-const machine = (ctx: Ctx) => ctx.env.FLOWD_MACHINE || 'macbook';
+const machine = (ctx: Ctx) => ctx.config.flowd.machine;
 /** owner/repo of the journal remote, for its private db-backup release */
-const journalRepo = (ctx: Ctx) => (ctx.env.FLOWD_JOURNAL_REMOTE ?? '').replace(/^(git@github\.com:|https:\/\/github\.com\/)/, '').replace(/\.git$/, '');
+const journalRepo = (ctx: Ctx) => ctx.config.flowd.journalRemote.replace(/^(git@github\.com:|https:\/\/github\.com\/)/, '').replace(/\.git$/, '');
 /** HTTPS via gh: SSH to github.com may pick a work key without access to the private journal */
 const journalUrl = (ctx: Ctx) => {
-  const remote = ctx.env.FLOWD_JOURNAL_REMOTE ?? '';
+  const remote = ctx.config.flowd.journalRemote;
   return /^(git@github\.com:|https:\/\/github\.com\/)/.test(remote) ? `https://github.com/${journalRepo(ctx)}.git` : remote;
 };
 
@@ -28,7 +28,7 @@ const backupJob = (ctx: Ctx): launchd.Agent => ({
   log: '/tmp/setthemacup-flowd-backup.log',
 });
 
-const config = (ctx: Ctx) => `${MARKER} from private.env — edit that, not this.
+const config = (ctx: Ctx) => `${MARKER} from config.json — edit that, not this.
 poll_interval_sec: 3
 focus_block_min: 30
 idle_threshold_sec: 120
@@ -46,10 +46,11 @@ ai_session_paths:
 export const flowd: Step = {
   id: 'flowd',
   title: 'flowd',
+  feature: 'flowd',
   summary: 'Coding-time tracker: install fw, restore the journal, AI summaries with Haiku',
   details: [
     'Installs `fw` from github.com/mahi160/flowd releases into ~/.local/bin (no sudo)',
-    'Clones the journal repo (FLOWD_JOURNAL_REMOTE in private.env) to ~/.local/share/flowd/journal',
+    'Clones the journal repo (flowd.journalRemote in config.json) to ~/.local/share/flowd/journal',
     "Restores flowd.db from the journal repo's private `db-backup` release (fallback: ~/flowd-backup.zip); never overwrites",
     'Backs the database up daily (`flowd-backup`: sqlite snapshot, gzip, replaces the release asset — no git history growth)',
     `Writes ~/.config/flowd/config.yaml with \`ai_command: ${FLOWD_AI_COMMAND}\``,
@@ -79,7 +80,7 @@ export const flowd: Step = {
     await ctx.task('Journal repo', async () => {
       if (exists(join(journal(ctx), '.git'))) return 'cloned';
       const remote = journalUrl(ctx);
-      if (!remote) return 'skipped — set FLOWD_JOURNAL_REMOTE in private.env';
+      if (!remote) return 'skipped — set flowd.journalRemote in config.json';
       await ctx.sh.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'clone', '--quiet', remote, journal(ctx)]);
       // fw and flowd-backup push later, through gh as well
       await ctx.sh.run('git', ['config', 'credential.helper', '!gh auth git-credential'], { cwd: journal(ctx) });
@@ -116,6 +117,6 @@ export const flowd: Step = {
   },
 
   nextSteps: (ctx) => [
-    `Start tmux (or run \`fw start\`), then \`fw status\`${ctx.env.FLOWD_JOURNAL_REMOTE ? '' : ' — journal not set: add FLOWD_JOURNAL_REMOTE to private.env and run `setup --only flowd`'}`,
+    `Start tmux (or run \`fw start\`), then \`fw status\`${ctx.config.flowd.journalRemote ? '' : ' — journal not set: set flowd.journalRemote in config.json and run `setup --only flowd`'}`,
   ],
 };

@@ -2,13 +2,31 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BREW } from '../lib/brew.ts';
 import { exists, isSymlinkTo, link, remove } from '../lib/fs.ts';
+import type { Feature } from '../lib/config.ts';
 import * as launchd from '../lib/launchd.ts';
-import { SWIFT_BINS, compile, isStale } from '../lib/swift.ts';
 import type { Ctx, Step } from '../types.ts';
 import { VPN_GATEWAYS } from './private.ts';
 
-const helpers = (ctx: Ctx) => readdirSync(join(ctx.repo, 'bin')).filter((f) => !f.startsWith('.'));
+/** Helpers that belong to a feature; the rest are always linked */
+const HELPER_FEATURE: Record<string, Feature> = {
+  vpn: 'vpn',
+  'flowd-backup': 'flowd',
+  'pokemon-bg': 'pokemon',
+  'pi-notify-icon': 'piNotifyIcon',
+  'claude-tmux': 'claudeTmux',
+};
+
+const allHelpers = (ctx: Ctx) => readdirSync(join(ctx.repo, 'bin')).filter((f) => !f.startsWith('.'));
+const isOn = (ctx: Ctx, helper: string) => {
+  const feature = HELPER_FEATURE[helper];
+  return !feature || ctx.config.features[feature];
+};
+const helpers = (ctx: Ctx) => allHelpers(ctx).filter((h) => isOn(ctx, h));
+/** Links from an earlier run whose feature is now off */
+const staleHelpers = (ctx: Ctx) => allHelpers(ctx).filter((h) => !isOn(ctx, h) && isSymlinkTo(localBin(ctx, h), join(ctx.repo, 'bin', h)));
 const localBin = (ctx: Ctx, name: string) => join(ctx.home, '.local/bin', name);
+const BACKGROUND = 'Pictures/pokemon_bg/current.png';
+const NOTIFY_ICON = '.local/share/pi/notify-icon.png';
 
 /** Copies and binaries the old shell setup put in ~/.local/bin */
 const OBSOLETE_BINS = ['tmux-battery', 'tmux-cpu', 'nowplaying-mediaremote'];
@@ -21,10 +39,8 @@ interface Share {
 }
 
 const shares = (ctx: Ctx): Share[] =>
-  (ctx.env.SMB_SHARES ?? '')
-    .split(/\s+/)
-    .filter((p) => p.includes('='))
-    .map((p) => ({ name: p.slice(0, p.indexOf('=')), url: p.slice(p.indexOf('=') + 1) }))
+  Object.entries(ctx.config.smb)
+    .map(([name, url]) => ({ name, url }))
     .filter((s) => /^[\w.-]+$/.test(s.name) && /^smb:\/\/[\w.@:/-]+$/.test(s.url));
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -65,12 +81,12 @@ const jobs = (ctx: Ctx): launchd.Agent[] => [
 export const extras: Step = {
   id: 'extras',
   title: 'Extras',
-  summary: 'Helper commands, Swift tools, Pokemon background, SMB auto-mount, weekly cleanup jobs',
+  summary: 'Helper commands, scheduled cleanup jobs; optional: Pokemon background, pi icon, SMB auto-mount',
   details: [
-    'Links every file in bin/ into ~/.local/bin (dev, note, vpn, theme, pokemon-bg, setup, tmux widgets, …)',
-    'Compiles installer/swift/*.swift into ~/.local/bin when the source changed',
-    'Downloads a starter Pokemon for the Ghostty background and builds the pi notification icon',
-    'One LaunchAgent per SMB share in private.env (mounts on login via Finder + Keychain)',
+    'Links bin/ into ~/.local/bin (dev, note, theme, setup, tmux widgets, …); helpers of disabled features are skipped or unlinked',
+    'features.pokemon: downloads a starter Pokemon for the Ghostty background (Alt+Q cycles)',
+    'features.piNotifyIcon: builds the pi notification icon',
+    'One LaunchAgent per entry in smb (config.json), mounting on login via Finder + Keychain',
     'Weekly LaunchAgents: pi-prune, fnm multishell cleanup, brew/pnpm cache cleanup (replaces crontab)',
     'Daily `setup --sync`: anything you brew install, pnpm add -g or skills add by hand lands in the manifest (category Inbox); removals drop out; you get a notification and commit when ready',
   ],
@@ -79,8 +95,9 @@ export const extras: Step = {
     const todo: string[] = [];
     const unlinked = helpers(ctx).filter((h) => !isSymlinkTo(localBin(ctx, h), join(ctx.repo, 'bin', h)));
     if (unlinked.length) todo.push(`${unlinked.length} helpers`);
-    if (SWIFT_BINS.some((b) => isStale(ctx, b))) todo.push('swift tools');
-    if (!exists(join(ctx.home, 'Pictures/pokemon_bg/current.png'))) todo.push('background');
+    if (staleHelpers(ctx).length) todo.push('unlink disabled helpers');
+    if (ctx.config.features.pokemon && !exists(join(ctx.home, BACKGROUND))) todo.push('background');
+    if (ctx.config.features.piNotifyIcon && !exists(join(ctx.home, NOTIFY_ICON))) todo.push('pi icon');
     for (const job of jobs(ctx)) if (!launchd.isInstalled(ctx, job.name)) todo.push(job.name);
     for (const s of shares(ctx)) if (!launchd.isInstalled(ctx, `mount.${slug(s.name)}`)) todo.push(`mount ${s.name}`);
     if (!todo.length) return { state: 'done', detail: 'all set' };
@@ -90,28 +107,26 @@ export const extras: Step = {
   async run(ctx) {
     await ctx.task('Link helpers into ~/.local/bin', async () => {
       const changed = helpers(ctx).filter((h) => link(ctx, join(ctx.repo, 'bin', h), localBin(ctx, h)));
-      const removed = OBSOLETE_BINS.filter((b) => remove(ctx, localBin(ctx, b)));
+      const removed = [...OBSOLETE_BINS, ...staleHelpers(ctx)].filter((b) => remove(ctx, localBin(ctx, b)));
       return [changed.length ? `linked ${changed.join(', ')}` : 'all linked', removed.length ? `removed ${removed.join(', ')}` : '']
         .filter(Boolean)
         .join('; ');
     });
 
-    await ctx.task('Compile Swift tools', async () => {
-      const built: string[] = [];
-      for (const name of SWIFT_BINS) if (await compile(ctx, name)) built.push(name);
-      return built.length ? built.join(', ') : 'up to date';
-    });
+    if (ctx.config.features.pokemon) {
+      await ctx.task('Ghostty background', async () => {
+        if (exists(join(ctx.home, BACKGROUND))) return 'already set (Alt+Q cycles)';
+        const starter = [1, 4, 7, 152, 155, 158, 252, 255, 258][Math.floor(Math.random() * 9)]!;
+        await ctx.sh.run(join(ctx.repo, 'bin/pokemon-bg'), [String(starter)]);
+      });
+    }
 
-    await ctx.task('Ghostty background', async () => {
-      if (exists(join(ctx.home, 'Pictures/pokemon_bg/current.png'))) return 'already set (Alt+Q cycles)';
-      const starter = [1, 4, 7, 152, 155, 158, 252, 255, 258][Math.floor(Math.random() * 9)]!;
-      await ctx.sh.run(join(ctx.repo, 'bin/pokemon-bg'), [String(starter)]);
-    });
-
-    await ctx.task('pi notification icon', async () => {
-      if (exists(join(ctx.home, '.local/share/pi/notify-icon.png'))) return 'exists';
-      await ctx.sh.run(join(ctx.repo, 'bin/pi-notify-icon'));
-    });
+    if (ctx.config.features.piNotifyIcon) {
+      await ctx.task('pi notification icon', async () => {
+        if (exists(join(ctx.home, NOTIFY_ICON))) return 'exists';
+        await ctx.sh.run(join(ctx.repo, 'bin/pi-notify-icon'));
+      });
+    }
 
     await ctx.task('SMB auto-mount', async () => {
       const list = shares(ctx);
@@ -124,7 +139,7 @@ export const extras: Step = {
           log: `/tmp/setthemacup-mount-${slug(s.name)}.log`,
         });
       }
-      return list.length ? list.map((s) => s.name).join(', ') : 'none in private.env';
+      return list.length ? list.map((s) => s.name).join(', ') : 'none in config.json';
     });
 
     await ctx.task('Scheduled jobs', async () => {
@@ -148,9 +163,11 @@ export const extras: Step = {
 
   nextSteps: (ctx) => [
     ...(shares(ctx).length ? ['SMB: the first mount asks for the password — tick "Remember in Keychain"'] : []),
-    exists(VPN_GATEWAYS)
-      ? 'VPN: `vpn` → pick a gateway → finish SSO in the browser; then check `scutil --dns`'
-      : 'VPN: add gateways to ~/.config/setthemacup/vpn-gateways (`<name> <host:port> [routes=<cidr>,…] [domains=<domain>,…]`), then run `vpn`',
+    ...(!ctx.config.features.vpn
+      ? []
+      : exists(VPN_GATEWAYS)
+        ? ['VPN: `vpn` → pick a gateway → finish SSO in the browser; then check `scutil --dns`']
+        : ['VPN: add gateways to ~/.config/setthemacup/vpn-gateways (`<name> <host:port> [routes=<cidr>,…] [domains=<domain>,…]`), then run `vpn`']),
   ],
 };
 

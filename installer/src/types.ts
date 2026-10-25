@@ -1,3 +1,4 @@
+import type { Config, Feature } from './lib/config.ts';
 import type { Logger } from './lib/log.ts';
 import type { Shell } from './lib/sh.ts';
 
@@ -17,6 +18,8 @@ export interface Ctx {
   yes: boolean;
   /** Values from ~/.config/setthemacup/private.env (reloaded once the Private settings step restores it) */
   env: Record<string, string>;
+  /** config.json merged with the private overlay (reloaded once the Private settings step restores it) */
+  config: Config;
   sh: Shell;
   log: Logger;
   /**
@@ -39,6 +42,8 @@ export interface Step {
   summary: string;
   /** What the step does, one bullet each (docs page) */
   details: string[];
+  /** Only offered when this feature is on in config.json */
+  feature?: Feature;
   /** Always runs; a failure aborts the whole run */
   required?: boolean;
   /** Homebrew formulae this step needs, installed even if CLI tools is unchecked */

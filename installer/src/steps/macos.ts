@@ -34,7 +34,7 @@ export const macos: Step = {
     'Frees ⌘Space from Spotlight for Tinycast',
     'Caps Lock → Control via a hidutil LaunchAgent (no Karabiner)',
     'No startup chime (nvram, needs sudo)',
-    'Display scaling "More Space": the largest HiDPI mode of the built-in display',
+    'features.display: display scaling "More Space", the largest HiDPI mode of the built-in display',
   ],
 
   async check(ctx) {
@@ -97,15 +97,17 @@ export const macos: Step = {
       return removed.length ? removed.join(', ') : 'nothing to remove';
     });
 
-    await ctx.task('Display scaling: More Space', async () => {
-      await compile(ctx, 'set-display-resolution');
-      const bin = binPath(ctx, 'set-display-resolution');
-      if (ctx.dryRun && !exists(bin)) return 'would apply the largest HiDPI mode';
-      const [current, largest] = await Promise.all([ctx.sh.capture(bin, ['--current']), ctx.sh.capture(bin, ['--largest'])]);
-      if (current.stdout.trim() === largest.stdout.trim()) return `already ${current.stdout.trim()}`;
-      await ctx.sh.run(bin);
-      return largest.stdout.trim();
-    });
+    if (ctx.config.features.display) {
+      await ctx.task('Display scaling: More Space', async () => {
+        await compile(ctx, 'set-display-resolution');
+        const bin = binPath(ctx, 'set-display-resolution');
+        if (ctx.dryRun && !exists(bin)) return 'would apply the largest HiDPI mode';
+        const [current, largest] = await Promise.all([ctx.sh.capture(bin, ['--current']), ctx.sh.capture(bin, ['--largest'])]);
+        if (current.stdout.trim() === largest.stdout.trim()) return `already ${current.stdout.trim()}`;
+        await ctx.sh.run(bin);
+        return largest.stdout.trim();
+      });
+    }
 
     await ctx.task('Restart affected apps', async () => {
       for (const app of restart) await ctx.sh.run('killall', [app], { allowFail: true });

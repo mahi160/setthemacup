@@ -10,13 +10,14 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import { brewEnv, ensureFormulae, hasBrew, install } from './lib/brew.ts';
+import { loadConfig, type Config } from './lib/config.ts';
 import { Logger } from './lib/log.ts';
 import { PRIVATE_ENV, loadPrivateEnv } from './lib/private.ts';
 import { adoptSecretFile, checkSudoPassword, storeSecret } from './lib/secrets.ts';
 import { Shell } from './lib/sh.ts';
 import { pushPrivate, sync } from './lib/sync.ts';
-import { HELP, parse, select, type Args } from './plan.ts';
-import { steps } from './steps/index.ts';
+import { HELP, available, parse, select, type Args } from './plan.ts';
+import { steps as allSteps } from './steps/index.ts';
 import type { Ctx, State, Status, Step } from './types.ts';
 
 const REPO = resolve(import.meta.dirname, '../..');
@@ -64,6 +65,15 @@ function privateEnv(args: Args): Record<string, string> {
   if (existsSync(PRIVATE_ENV)) return loadPrivateEnv();
   if (!args.list) p.log.info('No private settings on this Mac yet — the Private settings step restores them from GitHub (or asks once).');
   return {};
+}
+
+/** config.json + private overlay; a malformed file stops the run before anything changes. */
+function settings(): Config {
+  try {
+    return loadConfig(REPO);
+  } catch (err) {
+    bail((err as Error).message);
+  }
 }
 
 /** `setup --sync`: also the daily LaunchAgent, so no prompts and a notification instead of UI. */
@@ -140,6 +150,8 @@ async function main(): Promise<void> {
   p.intro(`${bold(' setthemacup ')}${args.dryRun ? yellow(' dry run — nothing will change') : ''}`);
 
   const env = privateEnv(args);
+  const config = settings();
+  const steps = available(allSteps, config.features);
   let failures: string[] = [];
   const ctx: Ctx = {
     repo: REPO,
@@ -147,6 +159,7 @@ async function main(): Promise<void> {
     dryRun: args.dryRun,
     yes: args.yes,
     env,
+    config,
     sh,
     log,
     backups: [],
@@ -207,7 +220,7 @@ async function main(): Promise<void> {
 
   let plan: Step[];
   try {
-    plan = select(steps, args);
+    plan = select(allSteps, args, config.features);
   } catch (err) {
     bail((err as Error).message);
   }

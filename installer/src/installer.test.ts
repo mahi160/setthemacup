@@ -1,17 +1,32 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { apps, taps } from './data/apps.ts';
 import { defaults, type Default } from './data/defaults.ts';
+import { loadConfig } from './lib/config.ts';
 import { matches, writeArgs } from './lib/defaults.ts';
 import { plist } from './lib/launchd.ts';
 import { parsePlan } from './lib/stow.ts';
-import { parse, select } from './plan.ts';
+import { available, parse, select } from './plan.ts';
 import { steps } from './steps/index.ts';
 
+const ALL_ON = { flowd: true, vpn: true, pokemon: true, display: true, piNotifyIcon: true, claudeTmux: true };
+
 test('select keeps registry order and always includes required steps', () => {
-  assert.deepEqual(select(steps, { only: ['macos', 'dotfiles'], skip: [] }).map((s) => s.id), ['homebrew', 'dotfiles', 'macos']);
-  assert.ok(!select(steps, { only: [], skip: ['apps'] }).some((s) => s.id === 'apps'));
-  assert.throws(() => select(steps, { only: ['nope'], skip: [] }), /unknown step: nope/);
+  assert.deepEqual(select(steps, { only: ['macos', 'dotfiles'], skip: [] }, ALL_ON).map((s) => s.id), ['homebrew', 'dotfiles', 'macos']);
+  assert.ok(!select(steps, { only: [], skip: ['apps'] }, ALL_ON).some((s) => s.id === 'apps'));
+  assert.throws(() => select(steps, { only: ['nope'], skip: [] }, ALL_ON), /unknown step: nope/);
+});
+
+test('select hides steps of disabled features and explains --only on them', () => {
+  const off = { ...ALL_ON, flowd: false };
+  assert.ok(!available(steps, off).some((s) => s.id === 'flowd'));
+  assert.ok(!select(steps, { only: [], skip: [] }, off).some((s) => s.id === 'flowd'));
+  assert.ok(select(steps, { only: [], skip: [] }, ALL_ON).some((s) => s.id === 'flowd'));
+  assert.throws(() => select(steps, { only: ['flowd'], skip: [] }, off), /flowd is off: set features\.flowd to true/);
+  assert.doesNotThrow(() => select(steps, { only: [], skip: ['flowd'] }, off));
 });
 
 test('parse reads flags and comma lists', () => {
@@ -58,6 +73,37 @@ test('stow plan parses links and both conflict formats', () => {
     '  * cannot stow ../x over existing target .ssh/config since neither a link nor a directory and --adopt not specified',
   ].join('\n');
   assert.deepEqual(parsePlan(out), { links: 2, conflicts: ['.gitconfig', '.ssh/config'] });
+});
+
+test('config: overlay wins, missing files skipped, ~ expanded', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
+  const pub = join(dir, 'config.json');
+  const priv = join(dir, 'private.json');
+  writeFileSync(pub, JSON.stringify({ git: { name: 'me', email: 'me@x' }, work: { dir: '~/Work' } }));
+  writeFileSync(priv, JSON.stringify({ work: { gitEmail: 'me@work', dir: '~/Jobs' } }));
+  const c = loadConfig(dir, [pub, priv, join(dir, 'absent.json')], '/h');
+  assert.deepEqual(c.git, { name: 'me', email: 'me@x' });
+  assert.deepEqual(c.work, { dir: '/h/Jobs', gitName: '', gitEmail: 'me@work', sshKey: 'work_ed25519' });
+  assert.equal(loadConfig(dir, [pub], '/h').work.gitEmail, '');
+});
+
+test('config: unknown keys, wrong types and bad JSON name the file and key', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
+  const file = join(dir, 'c.json');
+  const load = (text: string) => {
+    writeFileSync(file, text);
+    return () => loadConfig(dir, [file], '/h');
+  };
+  assert.throws(load('{"git":{"nmae":"x"}}'), /c\.json: unknown key git\.nmae/);
+  assert.throws(load('{"work":{"dir":1}}'), /work\.dir must be a string/);
+  assert.throws(load('{"git":"x"}'), /git must be an object/);
+  assert.throws(load('{'), /c\.json: /);
+  assert.throws(load('{"smb":{"nas":1}}'), /smb\.nas must be a string/);
+  writeFileSync(file, '{"smb":{"nas":"smb://nas"},"features":{"flowd":true}}');
+  const c = loadConfig(dir, [file], '/h');
+  assert.deepEqual(c.smb, { nas: 'smb://nas' });
+  assert.equal(c.features.flowd, true);
+  assert.equal(c.features.vpn, false);
 });
 
 test('launchd plist escapes arguments and adds a weekly schedule', () => {

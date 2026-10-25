@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as p from '@clack/prompts';
+import { loadConfig } from '../lib/config.ts';
 import { exists, link } from '../lib/fs.ts';
 import { FIELDS, PRIVATE_ENV, loadPrivateEnv, renderPrivateEnv } from '../lib/private.ts';
 import type { Ctx, Step } from '../types.ts';
@@ -13,6 +14,12 @@ export const VPN_GATEWAYS = join(PRIVATE_DIR, 'vpn-gateways');
 
 /** Files in the private repo that are linked to where tools read them */
 const LINKS: [string, string][] = [['local.zsh', '.config/zsh/local.zsh']];
+
+/** Later steps see the values just restored */
+const reload = (ctx: Ctx) => {
+  ctx.env = loadPrivateEnv();
+  ctx.config = loadConfig(ctx.repo);
+};
 
 /** git with gh as the credential helper: works over HTTPS before any SSH key is on GitHub */
 const git = (ctx: Ctx, args: string[], progress?: (m: string) => void) =>
@@ -93,7 +100,7 @@ export const privateSettings: Step = {
     }
     // Later pushes (daily sync) authenticate through gh as well
     await ctx.sh.run('git', ['config', 'credential.helper', '!gh auth git-credential'], { cwd: PRIVATE_DIR, allowFail: true });
-    if (!ctx.dryRun) ctx.env = loadPrivateEnv();
+    if (!ctx.dryRun) reload(ctx);
   },
 
   async run(ctx) {
@@ -107,6 +114,6 @@ export const privateSettings: Step = {
       const linked = LINKS.filter(([file]) => exists(join(PRIVATE_DIR, file))).filter(([file, to]) => link(ctx, join(PRIVATE_DIR, file), join(ctx.home, to)));
       return linked.length ? linked.map(([f]) => f).join(', ') : 'all linked';
     });
-    if (!ctx.dryRun) ctx.env = loadPrivateEnv();
+    if (!ctx.dryRun) reload(ctx);
   },
 };
