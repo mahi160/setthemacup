@@ -3,12 +3,10 @@ import { join } from 'node:path';
 import type { Ctx } from '../types.ts';
 import { exists } from './fs.ts';
 
-export const SWIFT_BINS = ['set-display-resolution'];
-
 export const binPath = (ctx: Ctx, name: string) => join(ctx.home, '.local/bin', name);
 const srcPath = (ctx: Ctx, name: string) => join(ctx.repo, 'installer/swift', `${name}.swift`);
 
-export function isStale(ctx: Ctx, name: string): boolean {
+function isStale(ctx: Ctx, name: string): boolean {
   const bin = binPath(ctx, name);
   return !exists(bin) || statSync(srcPath(ctx, name)).mtimeMs > statSync(bin).mtimeMs;
 }
