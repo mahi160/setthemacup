@@ -5,7 +5,7 @@
     "images": "kitty"
   },
   "steeringMode": "all",
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "markdown": {
     "mermaid": "final"
   },
