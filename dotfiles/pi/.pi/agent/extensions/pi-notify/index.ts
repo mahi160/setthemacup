@@ -2,15 +2,29 @@ import { execFile } from "node:child_process";
 import { basename } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+type Kind = "done" | "error" | "aborted" | "ask";
+
 type Outcome = {
-  failed: boolean;
+  kind: Exclude<Kind, "ask">;
   preview: string;
 };
 
 const MIN_DURATION_MS = 3_000;
-const SUCCESS_SOUND = "Glass";
-const FAILURE_SOUND = "Basso";
-const SOUND_DIR = "/System/Library/Sounds";
+// iOS alert tones bundled with macOS, so they don't collide with other apps' system sounds.
+const SOUND_DIR =
+  "/System/Library/PrivateFrameworks/ToneLibrary.framework/Versions/A/Resources/AlertTones";
+const SOUNDS: Record<Kind, string> = {
+  done: "Modern/Complete.m4r",
+  error: "Modern/Pulse.m4r",
+  aborted: "EncoreInfinitum/Slide-EncoreInfinitum.caf",
+  ask: "Modern/Input.m4r",
+};
+const TITLES: Record<Kind, string> = {
+  done: "π ✓",
+  error: "π ✗",
+  aborted: "π ■",
+  ask: "π ?",
+};
 
 function notify(
   title: string,
@@ -30,7 +44,7 @@ function notify(
 
   if (!sound) return;
 
-  execFile("afplay", [`${SOUND_DIR}/${sound}.aiff`], { stdio: "ignore" }).on(
+  execFile("afplay", [`${SOUND_DIR}/${sound}`], { stdio: "ignore" }).on(
     "error",
     () => {},
   );
@@ -58,13 +72,14 @@ function assistantOutcome(messages: unknown[]): Outcome {
     )
     .at(-1);
 
-  if (!assistant) return { failed: false, preview: "Ready for input" };
+  if (!assistant) return { kind: "done", preview: "Ready for input" };
 
-  const failed =
-    assistant.stopReason === "error" || assistant.stopReason === "aborted";
-  if (failed) {
+  if (
+    assistant.stopReason === "error" ||
+    assistant.stopReason === "aborted"
+  ) {
     return {
-      failed: true,
+      kind: assistant.stopReason,
       preview: (assistant.errorMessage ?? "Agent stopped").slice(0, 100),
     };
   }
@@ -85,18 +100,18 @@ function assistantOutcome(messages: unknown[]): Outcome {
         .slice(0, 100)
     : "";
 
-  return { failed: false, preview: preview || "Ready for input" };
+  return { kind: "done", preview: preview || "Ready for input" };
 }
 
 export default function (pi: ExtensionAPI): void {
   let startedAt = 0;
-  let outcome: Outcome = { failed: false, preview: "Ready for input" };
+  let outcome: Outcome = { kind: "done", preview: "Ready for input" };
   let promptDepth = 0;
   let promptNotified = false;
 
   pi.on("agent_start", () => {
     startedAt = Date.now();
-    outcome = { failed: false, preview: "Ready for input" };
+    outcome = { kind: "done", preview: "Ready for input" };
   });
 
   pi.on("agent_end", (event) => {
@@ -110,10 +125,10 @@ export default function (pi: ExtensionAPI): void {
     const project = basename(ctx.cwd);
     const subtitle = `${project} · ${formatDuration(durationMs)}`;
     notify(
-      outcome.failed ? "π ✗" : "π ✓",
+      TITLES[outcome.kind],
       subtitle,
       outcome.preview,
-      outcome.failed ? FAILURE_SOUND : SUCCESS_SOUND,
+      SOUNDS[outcome.kind],
     );
   });
 
@@ -122,7 +137,7 @@ export default function (pi: ExtensionAPI): void {
     if (promptNotified) return;
 
     promptNotified = true;
-    notify("π ?", basename(ctx.cwd), "Waiting for input", SUCCESS_SOUND);
+    notify(TITLES.ask, basename(ctx.cwd), "Waiting for input", SOUNDS.ask);
   });
 
   pi.on("ui_prompt_end", () => {
