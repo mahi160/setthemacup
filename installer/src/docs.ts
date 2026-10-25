@@ -33,7 +33,7 @@ const DOTFILES: [string, string, string][] = [
   ['tmux', '~/.config/tmux', 'Prefix C-a, vim pane keys, a native status bar (git, now playing, Claude usage), flowd autostart'],
   ['nvim', '~/.config/nvim', 'LazyVim with oil; the colorscheme follows <code>theme</code>'],
   ['git', '~/.gitconfig', 'delta diffs and sane defaults; identity lives in <code>~/.gitconfig.local</code>'],
-  ['ssh', '~/.ssh/config', 'Keychain-backed keys and the GitHub host; work host in <code>config.local</code>'],
+  ['ssh', '~/.ssh/config', 'Keychain-backed keys; personal key for GitHub, work key picked by folder (<code>core.sshCommand</code>)'],
   ['lazygit', '~/.config/lazygit', 'Config plus a theme overlay'],
   ['fastfetch', '~/.config/fastfetch', 'System info layout'],
   ['pi', '~/.pi', 'The whole agent directory: extensions, settings, themes, MCP servers'],
