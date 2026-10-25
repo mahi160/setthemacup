@@ -28,3 +28,4 @@ for _p in "$HOME/.local/share/fnm" "$PNPM_HOME/bin" "$HOME/.local/bin"; do
   esac
 done
 unset _p
+. "$HOME/.cargo/env"
