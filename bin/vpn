@@ -5,6 +5,7 @@
 # Usage:
 #   vpn            pick a gateway with fzf
 #   vpn <name>     connect by name (e.g. vpn pune); returns once connected
+#   vpn [<name>] -a, --stay-awake   also keep the Mac awake (lid closed too) while connected
 #   vpn status     show the connection
 #   vpn stop       disconnect
 #
@@ -22,8 +23,13 @@
 #      so DNS goes to configd with scutil (check with `scutil --dns`). On Linux,
 #      openfortivpn runs with --no-dns and DNS goes to the ppp link with resolvectl
 #      (check with `resolvectl status`); resolved drops it when the link goes down.
-#   4. `vpn stop` sends TERM to the root side; it forwards it to openfortivpn, which logs
-#      out. On exit the root side restores DNS.
+#   4. If the tunnel drops (sleep, network change), the root side restores DNS, waits for
+#      the network, starts openfortivpn again and opens the SAML page (macOS; Linux logs
+#      the URL). With a live IdP session the login finishes without a click. A reconnect
+#      that never brings the tunnel up ends the root side: retries only follow a connection.
+#      openfortivpn's --persistent can't do this: its SAML session id is single-use.
+#   5. `vpn stop` sends TERM to the root side; it forwards it to openfortivpn, which logs
+#      out. On exit the root side restores DNS (and sleep, with --stay-awake).
 # Runtime files (log, name, pid) live in $TMPDIR/setthemacup-vpn.
 
 set -euo pipefail
@@ -36,16 +42,16 @@ BACKUP_KEY="State:/Network/setthemacup-vpn/SetupDNS"
 # ppp interface from the openfortivpn log
 tunnel_if() {
   local i
-  i="$(sed -nE 's/.*Interface (ppp[0-9]+) is UP.*/\1/p' "$1" | head -1)"
+  i="$(sed -nE 's/.*Interface (ppp[0-9]+) is UP.*/\1/p' "$1" | tail -1)"
   echo "${i:-ppp0}"
 }
 
-# ── Root side: vpn --run <dir> <openfortivpn> <gateway> <routes> <domains> ──
+# ── Root side: vpn --run <dir> <openfortivpn> <gateway> <routes> <domains> <awake> ──
 # sudo's secure_path may pick /bin/bash 3.2: keep this part 3.2-safe (no empty arrays).
 
 # "Got addresses: [ip], ns [a, b], ns_suffix [x;y]" → items of ns / ns_suffix
 log_list() {
-  grep -m1 'Got addresses:' "$LOG" | sed -nE "s/.*$1 \[([^]]*)\].*/\1/p" | tr ',;' '  '
+  grep 'Got addresses:' "$LOG" | tail -1 | sed -nE "s/.*$1 \[([^]]*)\].*/\1/p" | tr ',;' '  '
 }
 
 add_routes() {
@@ -147,46 +153,121 @@ set Setup:/Network/Service/$PRIMARY/DNS" || true
     scutil <<<"remove Setup:/Network/Service/$PRIMARY/DNS" || true
   fi
   scutil <<<"remove $BACKUP_KEY" || true
+  # Runs after every dropped tunnel and again on exit; a second restore would wipe manual DNS
+  PRIMARY=""
 }
 
 ofv_alive() { kill -0 "$OFPID" 2>/dev/null; }
 
+# sleep N seconds, cut short by `vpn stop`
+pause() {
+  local i
+  for ((i = 0; i < $1; i++)); do
+    [[ -z $STOPPING ]] || return 0
+    sleep 1
+  done
+}
+
+# Gateway reachable over TCP: right after wake a stale default route exists before DHCP/DNS work
+net_up() {
+  local host=${GATEWAY%:*} port=443
+  [[ $GATEWAY != *:* ]] || port=${GATEWAY##*:}
+  if [[ $OS == Linux ]]; then
+    nc -z -w 3 "$host" "$port" >/dev/null 2>&1
+  else
+    nc -z -G 3 "$host" "$port" >/dev/null 2>&1
+  fi
+}
+
+# Reconnects have no user side, so open the SAML page in the user's GUI session
+open_login() {
+  local url="https://$GATEWAY/remote/saml/start?redirect=1"
+  echo "vpn: login at $url"
+  [[ $OS == Darwin && -n ${SUDO_UID:-} ]] || return 0
+  launchctl asuser "$SUDO_UID" sudo -u "#$SUDO_UID" open "$url" || true
+}
+
+stay_awake() {
+  [[ $AWAKE == 1 && $OS == Darwin ]] || { AWAKE=0; return 0; }
+  # Already disabled by the user: leave it alone, including on exit
+  if pmset -g | grep -qE 'SleepDisabled[[:space:]]+1'; then AWAKE=0; return 0; fi
+  pmset -a disablesleep 1
+  echo "vpn: sleep disabled while connected (closing the lid won't sleep)"
+}
+
 root_cleanup() {
   set +e
   dns_down
+  [[ $AWAKE != 1 ]] || pmset -a disablesleep 0
   rm -f "$DIR/pid"
   echo "vpn: disconnected"
 }
 
-root_main() {
-  DIR=$1 OFV=$2 GATEWAY=$3 ROUTES=$4 DOMAINS=$5
-  LOG="$DIR/log" OFPID="" PRIMARY=""
-  trap root_cleanup EXIT
-  # `vpn stop` sends TERM here; forward it so openfortivpn logs out cleanly
-  trap 'kill -TERM "$OFPID" 2>/dev/null || true' TERM INT
-
-  # 1. Start openfortivpn; split tunnels skip the gateway's routes
-  local flags="--saml-login"
+# One openfortivpn run; sets UP=1 once the tunnel is up. 0: it stayed up for a minute
+# or more, then dropped. 1: it never came up, or dropped quickly (the caller backs off).
+tunnel_once() {
+  local flags="--saml-login" ups up_at
+  # Split tunnels skip the gateway's routes
   [[ -z $ROUTES ]] || flags+=" --set-routes=0"
   [[ $OS != Linux ]] || flags+=" --no-dns"
+  # The log keeps every run; only a new "Tunnel is up" counts
+  ups="$(grep -c 'Tunnel is up' "$LOG" || true)"
   "$OFV" "$GATEWAY" $flags </dev/null &
   OFPID=$!
+  # TERM between the fork and OFPID=$! signalled the previous run
+  [[ -z $STOPPING ]] || kill -TERM "$OFPID" 2>/dev/null || true
   # Published only now, so a stop signal always has openfortivpn to forward to
   echo $$ >"$DIR/pid"
+  if [[ ${1:-} == login ]]; then sleep 2; [[ -n $STOPPING ]] || open_login; fi
 
-  # 2. Wait for the browser login to bring the tunnel up
-  until grep -q 'Tunnel is up' "$LOG"; do
-    ofv_alive || exit 0
+  # Wait for the browser login to bring the tunnel up
+  until (( $(grep -c 'Tunnel is up' "$LOG" || true) > ups )); do
+    ofv_alive || return 1
     sleep 1
   done
 
-  # 3. Routes + DNS
   add_routes
   dns_up || echo "vpn: DNS setup failed"
   echo "vpn: ready"
+  UP=1
+  up_at=$SECONDS
 
-  # 4. Stay until openfortivpn exits; a trapped signal interrupts wait, so loop
+  # Stay until openfortivpn exits; a trapped signal interrupts wait, so loop
   while ofv_alive; do wait "$OFPID" || true; done
+  [[ -n $STOPPING ]] || echo "vpn: connection lost"
+  dns_down
+  (( SECONDS - up_at >= 60 ))
+}
+
+root_main() {
+  DIR=$1 OFV=$2 GATEWAY=$3 ROUTES=$4 DOMAINS=$5 AWAKE=${6:-0}
+  LOG="$DIR/log" OFPID="" PRIMARY="" STOPPING="" UP=""
+  trap root_cleanup EXIT
+  # `vpn stop` sends TERM here; forward it so openfortivpn logs out cleanly
+  trap 'STOPPING=1; kill -TERM "$OFPID" 2>/dev/null || true' TERM INT
+  stay_awake
+
+  local delay=10
+  tunnel_once || true
+  # First login failed or was cancelled: the user side reports it
+  [[ -n $UP ]] || exit 0
+
+  # Dropped: reconnect until `vpn stop` or a reconnect that never comes up;
+  # back off when the gateway kicks us right after connecting
+  while [[ -z $STOPPING ]]; do
+    if ! net_up; then pause 2; continue; fi
+    echo "vpn: reconnecting"
+    UP=""
+    if tunnel_once login; then
+      delay=10
+    elif [[ -z $UP ]]; then
+      [[ -n $STOPPING ]] || echo "vpn: reconnect failed; run 'vpn' to connect again"
+      exit 0
+    else
+      pause "$delay"
+      [[ $delay -ge 300 ]] || delay=$((delay * 2))
+    fi
+  done
 }
 
 # ── User side ──
@@ -208,10 +289,11 @@ status() {
   running || { echo "vpn: disconnected"; return 1; }
   local name ifname ip
   name="$(cat "$DIR/name")"
-  if ! grep -q 'Tunnel is up' "$DIR/log"; then
-    echo "vpn: $name connecting (waiting for browser login)"
-    return 0
-  fi
+  case "$(grep -E 'Tunnel is up|^vpn: (connection lost|reconnecting)' "$DIR/log" | tail -1)" in
+    *'Tunnel is up'*) ;;
+    vpn:*) echo "vpn: $name reconnecting (waiting for network or browser login)"; return 0 ;;
+    *) echo "vpn: $name connecting (waiting for browser login)"; return 0 ;;
+  esac
   ifname="$(tunnel_if "$DIR/log")"
   if [[ $OS == Linux ]]; then
     ip="$(ip -4 -o addr show dev "$ifname" 2>/dev/null | awk '{print $4}' || true)"
@@ -220,7 +302,7 @@ status() {
   fi
   echo "vpn: $name connected, up $(ps -p "$(cat "$DIR/pid")" -o etime= | tr -d ' ')"
   echo "  interface: $ifname ${ip:-?}"
-  grep -E '^vpn: (split|DNS|no DNS)' "$DIR/log" | sed 's/^vpn: /  /' || true
+  grep -E '^vpn: (split|DNS|no DNS|sleep disabled)' "$DIR/log" | awk '!seen[$0]++' | sed 's/^vpn: /  /' || true
 }
 
 stop() {
@@ -258,9 +340,15 @@ pick() {
 }
 
 connect() {
-  local ofv self
+  local ofv self arg name="" awake=0
+  for arg in "$@"; do
+    case $arg in
+      -a | --stay-awake) awake=1 ;;
+      *) name=$arg ;;
+    esac
+  done
   ofv="$(command -v openfortivpn)" || { echo "openfortivpn not installed (macOS: brew install openfortivpn)" >&2; exit 1; }
-  pick "$@"
+  pick "$name"
 
   # 1. sudo password first, so its prompt doesn't race the browser
   sudo -v
@@ -269,7 +357,7 @@ connect() {
 
   # 2. Start the root side detached; its output is the log
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-  sudo -b nohup "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" \
+  sudo -b nohup "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" "$awake" \
     </dev/null >"$DIR/log" 2>&1
   echo "Connecting to $NAME ($GATEWAY). Finish the login in your browser; Ctrl-C cancels."
   for _ in {1..100}; do running && break; sleep 0.1; done
@@ -288,7 +376,7 @@ connect() {
   done
   trap - INT
   status
-  echo "Runs in the background. 'vpn status' shows it; 'vpn stop' disconnects."
+  echo "Runs in the background and reconnects after sleep. 'vpn status' shows it; 'vpn stop' disconnects."
 }
 
 case "${1:-}" in
