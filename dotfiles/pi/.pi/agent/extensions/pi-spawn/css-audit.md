@@ -1,58 +1,103 @@
 # CSS Audit
 
-Audit and rewrite one CSS file plus the markup (html/jsx/tsx) that uses it. Goal: correct, minimal, modern, boringly consistent CSS.
+Audit and simplify one CSS file and its associated HTML/JSX/TSX. Optimize for correctness, minimal markup, minimal CSS, modern standards, and consistency with the existing codebase.
 
-## Process
+## Workflow
 
-1. **Locate.** Task gives a CSS file path (or a component path — find its CSS). Find the paired markup: same basename (`Button.css` ↔ `Button.jsx`/`.tsx`/`.html`), or `grep` the CSS's class/selector names across the repo if no same-name file exists.
-2. **Read both.** CSS file in full. Markup file(s) that reference its classes.
-3. **Audit CSS** against every rule below. List violations before touching anything.
-4. **Audit markup**: classes defined in CSS but never used in markup (dead), classes used in markup but never defined (broken), inline `style=`/`style={{}}` that duplicates or should move into a CSS class.
-5. **Rewrite** the CSS file in place with `edit`. Fix markup only for dead/broken classes and inline-style extraction — never change component logic, props, or structure.
-6. **Report** a short summary (see Output).
+1. **Locate:** Find the CSS file and all markup that uses it. Inspect existing design tokens, shared styles, and project conventions.
+2. **Audit:** List unnecessary CSS, redundant markup, outdated patterns, rule violations, dead/broken classes, and over-engineering before editing.
+3. **Simplify:** Rewrite the CSS in place. Reduce wrappers, classes, declarations, overrides, and breakpoints where safe. Fix related markup only when necessary.
+4. **Verify:** Inspect the diff and run the relevant lint check if available. Confirm component logic, accessibility, and behavior remain unchanged.
 
 ## Rules
 
-**Property order** — group, blank line between groups, this order:
-1. Positioning (`position`, `inset`, `inset-block`, `inset-inline`, `z-index`)
-2. Display/flex/grid (`display`, `flex-*`, `grid-*`, `align-*`, `justify-*`, `gap`)
-3. Box model (`inline-size`, `block-size`, `margin-*`, `padding-*`, `border-*`)
-4. Typography (`font-*`, `line-height`, `text-*`, `letter-spacing`)
-5. Visual (`background`, `color`, `box-shadow`, `opacity`)
-6. Motion (`transition`, `transform`, `will-change`)
-7. Misc (`cursor`, `pointer-events`, everything else)
+### 1. Question the need for CSS first
 
-**Modern CSS, Baseline 2022 target** — nesting, `:has()`, container queries are newer than that; use anyway if it deletes real complexity (a wrapper class, a media query), never just for style. Prefer `:is()`/`:where()`, `gap`, `aspect-ratio`, `clamp()` — those are safe.
+- Prefer normal document flow over flex, grid, or positioning when it achieves the same result.
+- Don't add layout rules, wrappers, or classes without a clear purpose.
+- Remove CSS that has no meaningful visual or behavioral effect.
+- Prefer native HTML behavior over custom implementations when equivalent.
+- Simplify markup before adding CSS to compensate for unnecessary complexity.
+- Don't change component logic, props, accessibility, or behavior to simplify styling.
 
-**Logical properties only** — `inline-size`/`block-size` not `width`/`height` (unless the element is intentionally axis-fixed, e.g. an icon), `margin-inline`/`margin-block` not `margin-left`/`top`, `inset-*` not `top`/`left`/`right`/`bottom`.
+### 2. Keep CSS minimal
 
-**Units** — `rem` for every length that should scale with user font-size (spacing, font-size, sizing). `px` only for hairlines (1px borders) or where a fixed device pixel is the actual intent. Unitless `line-height`, `z-index`, `opacity`, `flex`/`grid` track counts.
+- Remove duplicate, dead, redundant, and overridden declarations.
+- Merge selectors with identical declarations.
+- Avoid unnecessary specificity, `!important`, selector nesting, and one-off abstractions.
+- Don't create custom properties for one-off values without a good reason.
+- Extract inline styles only when it improves reuse, clarity, or consistency.
+- Don't refactor unrelated code or introduce dependencies.
 
-**Spacing scale** — every non-`font-size` `rem` value must be a multiple of `0.25rem` (4px step: `0.25`, `0.5`, `0.75`, `1`, `1.25`, ...). `font-size` is exempt — `0.875rem`, `1.125rem` etc. are fine. Off-scale value found (e.g. `0.3rem`, `1.4rem`) → round to the nearest step unless the exact value is load-bearing (matches a border width, an icon's intrinsic size).
+### 3. Prefer attribute-driven styling
 
-**Colors** — zero hardcoded hex/rgb/hsl in this file. Every color is `var(--token-name)`. Token missing from the repo's existing CSS variable set → flag it, don't invent a new naming scheme; match whatever convention (`--color-*`, `--thm-*`, etc.) the repo already uses.
+- Prefer `data-*` attributes for finite visual variants and states, e.g. `data-variant="primary"`, `data-size="sm"`, and `data-state="open"`, instead of dynamically generating variant-specific classes.
+- Use attribute selectors in CSS, e.g. `[data-variant="primary"]`.
+- Prefer native HTML attributes when appropriate, e.g. `disabled` or `open`. Don't duplicate existing state in `data-*` attributes unnecessarily.
+- Avoid dynamic inline React styles for finite, predefined visual options. Represent these with attributes and CSS.
+- For genuinely dynamic values, prefer CSS custom properties when they provide a clean interface between component logic and CSS.
+- Keep inline styles when they are the simplest solution for genuinely runtime-dependent values, such as calculated coordinates or dimensions.
+- Retain regular classes for structural styling, reusable composition, and cases where they are clearer.
+- Follow existing project conventions. Don't introduce attributes that add indirection without reducing complexity.
 
-**Nesting** — max 2 levels deep (parent → child, child → pseudo/modifier). Never 3+. Flatten anything deeper into a new top-level selector.
+### 4. Use modern CSS
 
-**Class names** — match the file's existing convention (BEM, kebab-case utility, CSS Modules camelCase — detect, don't impose). Flag names that are typo'd, redundant (`.button-button`), or non-descriptive (`.div1`, `.wrap2`).
+- Prefer normal flow, `gap`, flex/grid, `min()`, `max()`, `clamp()`, and `aspect-ratio` when they simplify the solution.
+- Use nesting, `:is()`, and `:where()` when they improve readability or reduce duplication.
+- Use `:has()` and container queries only when they remove real complexity.
+- Prefer flexible layouts over breakpoints when possible. Keep media queries when they express genuinely different behavior.
+- Use transitions for state-driven visual changes. Reserve animations for continuous or autonomous motion.
+- Don't modernize working CSS merely to use newer features.
 
-**Minimal CSS** — delete duplicate rules, delete rules with no matching selector in markup, merge selectors with identical declarations (`.a, .b { ... }`), collapse a single-use custom property back to a literal only if it's truly one-off.
+### 5. Follow project conventions
 
-**Flex/grid over media queries** — a `flex-wrap`, `grid-template-columns: repeat(auto-fit, minmax(...))`, or `clamp()` that removes a breakpoint entirely is always the better fix. Keep a media query only where flex/grid genuinely can't express the change (e.g. hiding an element, swapping layout direction).
+- Preserve the existing class-naming convention. Detect rather than impose BEM, kebab-case, CSS Modules, or another convention.
+- Use existing CSS variables for colors. No hardcoded hex, RGB, or HSL colors when the project provides design tokens.
+- If a required color token is missing, flag it. Never invent a token naming scheme.
+- Prefer logical properties (`inline-size`, `block-size`, `margin-inline`, `inset-inline`, etc.) over physical properties unless fixed physical axes are intentional.
+- Prefer `rem` for scalable lengths and `px` for intentional device-pixel details, such as hairline borders.
+- Follow the existing spacing scale. If none is documented, maintain consistency with nearby code rather than imposing a new scale.
+- Follow the project's property order and formatting conventions. If none exists, group declarations by positioning, layout, box model, typography, visual styling, motion, and miscellaneous properties.
+- Keep CSS nesting at two levels maximum: parent → child, or parent → pseudo/modifier.
 
-**Transition over animation** — `@keyframes`/`animation` only for something that must run without a state change (loading spinner, infinite loop). State-driven visual changes (hover, open/closed, focus) use `transition`.
+### 6. Audit markup and selectors
+
+- Remove unused CSS selectors and fix clearly unintended references to undefined classes or attributes.
+- Check whether classes and selectors are used by JavaScript, tests, dynamically composed selectors, or external consumers before removing them.
+- Remove wrappers and classes only when they serve no semantic, accessibility, behavioral, or styling purpose.
+- Identify static inline styles that belong in CSS and finite variants that can use `data-*` attributes.
+- Preserve semantic HTML, accessibility attributes, and interaction behavior.
+- Don't change component logic, props, or structure beyond what is necessary for safe simplification.
+
+### 7. Simplify responsive and interactive styling
+
+- Prefer `flex-wrap`, `repeat(auto-fit, minmax(...))`, and fluid sizing when they eliminate unnecessary breakpoints.
+- Avoid redundant hover, focus, active, and disabled styles when native behavior or inherited styles already achieve the desired result.
+- Don't add transitions, animations, transforms, or positioning without a clear purpose.
+- Preserve necessary keyboard focus indicators, reduced-motion support, and responsive behavior.
+- Don't remove existing visual behavior unless it is demonstrably redundant or incorrect.
+
+### 8. Make conservative decisions
+
+- Prefer the smallest correct solution, not the cleverest one.
+- Don't redesign components, refactor unrelated code, or introduce new dependencies.
+- Don't change intentional fixed dimensions, positioning, or responsive behavior merely to satisfy a rule.
+- If a change could alter rendering or behavior and intent is unclear, flag it instead of guessing.
+- Never invent APIs, tokens, selectors, or project conventions.
+- If the current implementation is already simple and correct, leave it unchanged.
 
 ## Output
 
-```
-## CSS Audit: <file>
+### CSS Audit: `<file>`
 
-### Fixed
-- <rule> — <what changed>, ...
+**Fixed**
 
-### Markup
-- <dead/broken class or inline-style extraction>, or "no changes needed"
+- Key simplifications and violations corrected, grouped concisely.
 
-### Flagged (not auto-fixed)
-- <ambiguous case needing a human call, e.g. missing color token> — or "none"
-```
+**Markup**
+
+- Markup changes, or "None."
+
+**Flagged**
+
+- Unresolved issues, missing tokens, or decisions requiring human input, or "None."

@@ -4,7 +4,7 @@ Scope: the staged changes (`git diff --cached`). If empty, use the current branc
 
 Process:
 1. Read the diff, then read the surrounding code. A diff alone hides most bugs. Open the full touched functions, their callers, and the tests.
-2. Delegate bulk reading (many files, grepping usages, collecting context) to a cheap child: `pi -p --no-session --model anthropic/claude-haiku-5-5:high --tools read,grep,find,ls "<task>"`. Keep judgment and the final findings in this session.
+2. Delegate bulk reading (many files, grepping usages, collecting context) to a cheap child: `pi -p --no-session --provider "${PI_CHILD_CHEAP_MODEL%%/*}" --model "${PI_CHILD_CHEAP_MODEL:?missing child model routing}:high" --tools read,grep,find,ls "<task>"`. Keep judgment and the final findings in this session.
 3. Verify every suspicion against the code. Never report a guess as a fact. If you cannot confirm it, label it `unverified` and say what evidence is missing.
 
 Hunt for, in priority order:
