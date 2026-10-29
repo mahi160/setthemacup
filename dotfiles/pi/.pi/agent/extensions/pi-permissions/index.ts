@@ -2,10 +2,12 @@
  * Minimal permission gate, built only on the public ExtensionAPI (pi.on("tool_call")).
  *
  * Policy:
- * - Secure paths (keys, credentials, .env, …): always blocked, read or write.
+ * - Secure paths (keys, credentials, .env, …): ask before reading or writing.
  * - Reads: allowed anywhere.
  * - Writes (write / edit / mutating bash): allowed inside cwd, ~/.pi, and temp dirs;
  *   elsewhere ask for confirmation (subagents relay the dialog); blocked when there is no UI.
+ * - "Yes, for this session" remembers approval for that path and operation until the
+ *   session ends. Auto mode allows writes outside the project without asking.
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -127,27 +129,63 @@ function extractPathTokens(command: string): string[] {
 
 type Decision = { block: true; reason: string } | undefined;
 
-async function askWrite(target: string, detail: string, ctx: ExtensionContext): Promise<Decision> {
-	const reason = `Write outside cwd, ~/.pi and temp dirs: ${target}`;
-	if (!ctx.hasUI) return { block: true, reason: `${reason} (no UI to confirm)` };
-	const ok = await ctx.ui.confirm("Allow write outside project?", `${target}\n\n${detail}`);
-	return ok ? undefined : { block: true, reason: `${reason} (denied by user)` };
-}
+const AUTO_KEY = "alt+a";
+const YES = "Yes";
+const YES_SESSION = "Yes, for this session";
+const NO = "No";
 
 export default function (pi: ExtensionAPI) {
+	let auto = false;
+	const approved = new Set<string>();
+
+	function setAuto(on: boolean, ctx: ExtensionContext): void {
+		auto = on;
+		ctx.ui.setStatus("pi-permissions", on ? "auto mode" : undefined);
+	}
+
+	async function askAccess(target: string, detail: string, reason: string, ctx: ExtensionContext): Promise<Decision> {
+		const key = `${detail.split(" ", 1)[0]}:${target}`;
+		if (approved.has(key) || (auto && /^(write|edit)\b/.test(detail))) return undefined;
+		if (!ctx.hasUI) return { block: true, reason: `${reason} (no UI to confirm)` };
+		const choice = await ctx.ui.select(`Allow access?\n${target}\n\n${detail}`, [YES, YES_SESSION, NO]);
+		if (choice === YES_SESSION) approved.add(key);
+		return choice === YES || choice === YES_SESSION ? undefined : { block: true, reason: `${reason} (denied by user)` };
+	}
+
+	function askWrite(target: string, detail: string, ctx: ExtensionContext): Promise<Decision> {
+		return askAccess(target, detail, `Write outside cwd, ~/.pi and temp dirs: ${target}`, ctx);
+	}
+
+	function askSecure(target: string, detail: string, ctx: ExtensionContext): Promise<Decision> {
+		return askAccess(target, detail, `Refusing access to secure path: ${target}`, ctx);
+	}
+
+	pi.on("session_start", (_event, ctx) => {
+		approved.clear();
+		setAuto(false, ctx);
+	});
+
+	pi.registerShortcut(AUTO_KEY, {
+		description: "pi-permissions: toggle auto mode (allow writes outside the project)",
+		handler: (ctx) => {
+			setAuto(!auto, ctx);
+			ctx.ui.notify(`auto mode ${auto ? "on: writes outside the project are allowed" : "off"}`, "info");
+		},
+	});
+
 	pi.on("tool_call", async (event: ToolCallEvent, ctx: ExtensionContext): Promise<Decision> => {
 		const input = event.input as { path?: unknown; command?: unknown };
 
 		if (READ_TOOLS.has(event.toolName)) {
 			if (typeof input.path !== "string") return undefined;
 			const resolved = resolvePath(input.path, ctx.cwd);
-			return isSecurePath(resolved) ? { block: true, reason: `Refusing access to secure path: ${resolved}` } : undefined;
+			return isSecurePath(resolved) ? askSecure(resolved, `${event.toolName} ${resolved}`, ctx) : undefined;
 		}
 
 		if (event.toolName === "write" || event.toolName === "edit") {
 			if (typeof input.path !== "string") return undefined;
 			const resolved = resolvePath(input.path, ctx.cwd);
-			if (isSecurePath(resolved)) return { block: true, reason: `Refusing access to secure path: ${resolved}` };
+			if (isSecurePath(resolved)) return askSecure(resolved, `${event.toolName} ${resolved}`, ctx);
 			return isWritable(resolved, ctx.cwd) ? undefined : askWrite(resolved, `${event.toolName} ${resolved}`, ctx);
 		}
 
@@ -156,7 +194,7 @@ export default function (pi: ExtensionAPI) {
 			const resolvedTokens = extractPathTokens(command).map((t) => resolvePath(t, ctx.cwd));
 
 			const securedHit = resolvedTokens.find(isSecurePath);
-			if (securedHit) return { block: true, reason: `Refusing bash access to secure path: ${securedHit}` };
+			if (securedHit) return askSecure(securedHit, `bash ${securedHit}`, ctx);
 
 			// ponytail: parses direct verbs only; writes via bash -c, scripts, git -C, npm --prefix pass unchecked
 			const outsideHit = extractWriteTargets(command, ctx.cwd).find((p) => !isWritable(p, ctx.cwd));

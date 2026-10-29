@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import type { Usage } from "@earendil-works/pi-ai";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { type ChildModels, childModelEnv } from "./child-models.ts";
 
 /** Set on every child, so extensions can skip behavior meant for the top-level session. */
 export const CHILD_ENV = "PI_CHILD";
@@ -33,6 +34,7 @@ export interface RunOptions {
 	task: string;
 	cwd: string;
 	model: string;
+	models: ChildModels;
 	thinking: string;
 	tools?: string; // omit for full default tool access
 	signal?: AbortSignal;
@@ -118,6 +120,7 @@ export async function showAskDialog(ui: ExtensionUIContext, req: AskRequest): Pr
 
 /** Spawn a child `pi` in RPC mode, streaming progress and relaying prompts. */
 export function runChildPi(opts: RunOptions): Promise<RunResult> {
+	if (opts.signal?.aborted) return Promise.resolve({ text: "", error: "killed by user", usage: emptyUsage() });
 	return new Promise((resolve) => {
 		// Extensions stay on (same global set as the interactive session) so OAuth/billing
 		// compat (pi-claude) and other global extensions apply to the child too — only
@@ -126,6 +129,8 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 			"--mode",
 			"rpc",
 			"--no-session",
+			"--provider",
+			opts.model.slice(0, opts.model.indexOf("/")),
 			"--model",
 			`${opts.model}:${opts.thinking}`,
 			...(opts.tools ? ["--tools", opts.tools] : []),
@@ -133,7 +138,7 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 		const child = spawn("pi", args, {
 			cwd: opts.cwd,
 			stdio: ["pipe", "pipe", "pipe"],
-			env: { ...process.env, [CHILD_ENV]: "1" },
+			env: { ...process.env, ...childModelEnv(opts.models), [CHILD_ENV]: "1" },
 		});
 
 		let stderr = "";

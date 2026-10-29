@@ -7,6 +7,8 @@ import type {
 	ReadonlyFooterDataProvider,
 	ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { fitFooterLine } from "./layout.ts";
 
 const MODEL_NAMES_PATH = resolve(
 	dirname(fileURLToPath(import.meta.url)),
@@ -25,19 +27,6 @@ const MODEL_NAMES = loadModelNames();
 
 // only yolo mode shown above the editor.
 const ALLOWED_STATUS_KEYS = new Set(["pi-permission-system"]);
-
-const ANSI_RE = /\x1b\[[0-9;]*m/g;
-
-function visibleWidth(s: string): number {
-	return s.replace(ANSI_RE, "").length;
-}
-
-function truncateToWidth(s: string, width: number, ellipsis = ""): string {
-	const stripped = s.replace(ANSI_RE, "");
-	if (stripped.length <= width) return s;
-	const keep = Math.max(0, width - ellipsis.length);
-	return stripped.slice(0, keep) + ellipsis;
-}
 
 function fitLeftRight(
 	left: string,
@@ -110,12 +99,12 @@ function formatDuration(ms: number): string {
 
 function getSessionElapsed(ctx: ExtensionContext): string | undefined {
 	const entries = ctx.sessionManager.getEntries();
-	if (entries.length === 0) return undefined;
+	const lastEntry = entries.at(-1);
+	if (!lastEntry) return undefined;
 	const firstUser = entries.find(
 		(entry) => entry.type === "message" && entry.message.role === "user",
 	);
 	if (!firstUser) return undefined;
-	const lastEntry = entries[entries.length - 1];
 	const start = Date.parse(firstUser.timestamp);
 	const end = Date.parse(lastEntry.timestamp);
 	if (Number.isNaN(start) || Number.isNaN(end)) return undefined;
@@ -173,7 +162,6 @@ export default function (pi: ExtensionAPI) {
 		toolCallCounts.write = 0;
 		toolCallCounts.bash = 0;
 		toolCallCounts.web = 0;
-
 		eventCtx.ui.setFooter((_tui, theme, data) => {
 			footerData = data;
 			return {
@@ -265,25 +253,23 @@ export default function (pi: ExtensionAPI) {
 						contextStr = theme.fg("warning", contextDisplay);
 					else contextStr = contextDisplay;
 
-					const statsLine = [
+					const stats = [
 						upDown.join(" "),
 						cache.join(" "),
 						cacheHitStr,
 						costStr,
 						contextStr,
-					]
-						.filter((g) => g.length > 0)
-						.join(" · ");
+					].filter((g) => g.length > 0);
 
 					const modelId = ctx.model?.id ?? "no-model";
-					const displayName = MODEL_NAMES[modelId] ?? modelId;
-					let modelInfo = `${ctx.model?.provider ?? "unknown"} · ${displayName}`;
+					const displayName = MODEL_NAMES[modelId] ?? ctx.model?.name ?? modelId;
+					const provider = ctx.model?.provider ?? "unknown";
+					const identity = theme.fg("dim", `${provider} · ${displayName}`);
+					const details: string[] = [];
 					if (ctx.model?.reasoning) {
-						modelInfo += ` · ${ctx.thinkingLevel ?? "off"}`;
+						details.push(theme.fg("dim", ctx.thinkingLevel ?? "off"));
 					}
-
-					const { left, paddedRight } = fitLeftRight(statsLine, modelInfo, width);
-					return [theme.fg("dim", left) + theme.fg("dim", paddedRight), ""];
+					return [fitFooterLine(stats.map((text) => theme.fg("dim", text)), identity, details, width), ""];
 				},
 			};
 		});
@@ -315,8 +301,8 @@ export default function (pi: ExtensionAPI) {
 						.join(" ");
 
 					const badges = [
-						toolStats,
-						elapsed,
+						toolStats ? theme.fg("dim", toolStats) : "",
+						elapsed ? theme.fg("dim", elapsed) : "",
 						...Array.from(footerData?.getExtensionStatuses() ?? [])
 							.filter(([key]) => ALLOWED_STATUS_KEYS.has(key))
 							.map(([, text]) => sanitizeStatusText(text)),

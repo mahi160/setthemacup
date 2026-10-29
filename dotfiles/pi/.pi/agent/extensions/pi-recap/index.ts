@@ -1,13 +1,15 @@
 /**
- * pi-recap: when you come back to an idle session, Haiku writes a 1-3 sentence recap
- * (what you wanted, where it stands, the next step), shown dim in the transcript.
+ * pi-recap: when you come back to an idle session, the cheap model tier (same provider as the
+ * session) writes a 1-3 sentence recap (what you wanted, where it stands, the next step), shown
+ * dim in the transcript.
  * Same idea as Claude Code's away recap.
  *
  * Away detection: terminal focus reporting (DECSET 1004; tmux needs `focus-events on`).
- * Focus lost for AWAY_MS, then regained, triggers a recap. Terminals that never send focus
- * events fall back to the first keypress after AWAY_MS without activity.
+ * Focus regained IDLE_MS or more after the last message triggers a recap. Terminals that
+ * never send focus events fall back to the first keypress IDLE_MS after the last message.
+ * Auto recaps also need MIN_NEW_CHARS of new transcript since the previous recap.
  *
- * The recap is a custom entry: shown, never sent to the main model. Only Haiku runs it.
+ * The recap is a custom entry: shown, never sent to the main model. Only the cheap tier runs it.
  * `/recap` recaps now; `/recap off` and `/recap on` persist in ~/.pi/agent/recap.json.
  */
 
@@ -16,11 +18,12 @@ import { join } from "node:path";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { resolveChildModel } from "../lib/child-models.ts";
 import { CHILD_ENV } from "../lib/child-pi.ts";
 
-const PROVIDER = "anthropic";
-const MODEL_ID = "claude-haiku-5-5";
-const AWAY_MS = 3 * 60_000;
+const IDLE_MS = 40 * 60_000;
+// transcript growth below this since the last recap counts as "nothing much happened"
+const MIN_NEW_CHARS = 3_000;
 const MAX_TRANSCRIPT_CHARS = 40_000;
 const ENTRY_TYPE = "pi-recap";
 const STATE_FILE = join(getAgentDir(), "recap.json");
@@ -60,7 +63,7 @@ function textOf(content: unknown): string {
 }
 
 /** Compact transcript: user turns, assistant text and tool-call names, compaction summaries. Tool output is dropped. */
-function buildTranscript(ctx: ExtensionContext): { text: string; turns: number } {
+function buildTranscript(ctx: ExtensionContext): { text: string; turns: number; chars: number } {
 	const lines: string[] = [];
 	let turns = 0;
 	for (const entry of ctx.sessionManager.buildContextEntries()) {
@@ -80,7 +83,11 @@ function buildTranscript(ctx: ExtensionContext): { text: string; turns: number }
 		}
 	}
 	const text = lines.join("\n");
-	return { text: text.length > MAX_TRANSCRIPT_CHARS ? text.slice(-MAX_TRANSCRIPT_CHARS) : text, turns };
+	return {
+		text: text.length > MAX_TRANSCRIPT_CHARS ? text.slice(-MAX_TRANSCRIPT_CHARS) : text,
+		turns,
+		chars: text.length,
+	};
 }
 
 export default function (pi: ExtensionAPI) {
@@ -88,25 +95,21 @@ export default function (pi: ExtensionAPI) {
 
 	let enabled = loadEnabled();
 	let ctxRef: ExtensionContext | undefined;
-	let blurredAt: number | undefined;
 	let focusSeen = false;
-	let lastActivity = Date.now();
-	let recappedTurns = 0;
+	let lastMessageAt = Date.now();
+	let recappedChars = 0;
 	let inFlight: AbortController | undefined;
 	let unsubscribe: (() => void) | undefined;
 
 	async function recap(ctx: ExtensionContext, force: boolean): Promise<void> {
 		if (inFlight || !ctx.isIdle()) return;
-		const { text, turns } = buildTranscript(ctx);
-		if (turns === 0 || (!force && turns === recappedTurns)) return;
-		// smaller model only: never fall back to the session's model
-		const model = ctx.modelRegistry.find(PROVIDER, MODEL_ID);
-		if (!model) {
-			if (force) ctx.ui.notify(`pi-recap: ${PROVIDER}/${MODEL_ID} not available`, "warning");
-			return;
-		}
+		const { text, turns, chars } = buildTranscript(ctx);
+		if (turns === 0 || (!force && chars - recappedChars < MIN_NEW_CHARS)) return;
+		// set before awaiting resolution so a concurrent recap can't open a second picker
 		inFlight = new AbortController();
 		try {
+			// cheap tier only: never fall back to the session's model
+			const { model } = await resolveChildModel(ctx, "cheap", force);
 			const reply = await ctx.modelRegistry.complete(
 				model,
 				{
@@ -116,13 +119,11 @@ export default function (pi: ExtensionAPI) {
 				{ maxTokens: 2048, signal: inFlight.signal },
 			);
 			const out = textOf(reply.content.filter((c) => c.type === "text")).trim();
-			if (reply.stopReason === "error" || !out) {
-				if (force) ctx.ui.notify(`pi-recap: ${reply.errorMessage ?? "empty recap"}`, "warning");
-				return;
-			}
-			recappedTurns = turns;
+			if (reply.stopReason === "error" || !out) throw new Error(reply.errorMessage ?? "empty recap");
+			recappedChars = chars;
 			pi.appendEntry(ENTRY_TYPE, { text: out });
 		} catch (err) {
+			if (force && !ctx.hasUI) throw err;
 			if (force) ctx.ui.notify(`pi-recap: ${err instanceof Error ? err.message : String(err)}`, "warning");
 		} finally {
 			inFlight = undefined;
@@ -141,29 +142,26 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		ctxRef = ctx;
-		recappedTurns = buildTranscript(ctx).turns; // a resumed session counts as already recapped
+		recappedChars = buildTranscript(ctx).chars; // a resumed session counts as already recapped
+		lastMessageAt = Date.now();
 		if (ctx.mode !== "tui" || unsubscribe) return;
 		process.stdout.write("\x1b[?1004h");
 		unsubscribe = ctx.ui.onTerminalInput((data) => {
-			const now = Date.now();
+			const ref = ctxRef;
+			const idle = enabled && ref !== undefined && Date.now() - lastMessageAt >= IDLE_MS;
 			if (data.includes(FOCUS_OUT) || data.includes(FOCUS_IN)) {
 				focusSeen = true;
-				if (data.includes(FOCUS_OUT)) blurredAt = now;
-				if (data.includes(FOCUS_IN)) {
-					if (enabled && ctxRef && blurredAt !== undefined && now - blurredAt >= AWAY_MS) void recap(ctxRef, false);
-					blurredAt = undefined;
-				}
+				if (idle && data.includes(FOCUS_IN)) void recap(ref, false);
 				const rest = data.replaceAll(FOCUS_IN, "").replaceAll(FOCUS_OUT, "");
 				return rest ? { data: rest } : { consume: true };
 			}
-			if (!focusSeen && enabled && ctxRef && now - lastActivity >= AWAY_MS) void recap(ctxRef, false);
-			lastActivity = now;
+			if (idle && !focusSeen) void recap(ref, false);
 			return undefined;
 		});
 	});
 
 	pi.on("agent_settled", () => {
-		lastActivity = Date.now();
+		lastMessageAt = Date.now();
 	});
 
 	pi.on("session_shutdown", () => {

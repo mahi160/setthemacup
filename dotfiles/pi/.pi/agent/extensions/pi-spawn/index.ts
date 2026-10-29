@@ -4,10 +4,10 @@
  * session, so OAuth/billing compat and other global extensions still apply), with
  * live progress feedback and a real ask-bridge.
  *
- * /spawn <task>      - free-form read-only investigation (fixed cheap model, restricted tools)
+ * /spawn <task>      - free-form read-only investigation (cheap model tier, restricted tools)
  * /commit /pr /pr-check /review /css-audit
  *                    - fixed git-workflow commands driven by commands.json (per-command
- *                      model/thinking, full tool access — see docs/adr/0001, 0002, 0004)
+ *                      model tier/thinking, full tool access — see docs/adr/0001, 0002, 0004)
  *
  * Progress display:
  * - When the caller has UI (interactive or `--mode rpc`): a live status box, header line
@@ -43,6 +43,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { type ModelTier, modelName, resolveChildModel } from "../lib/child-models.ts";
 import { type AskAnswer, type AskRequest, type RunOptions, runChildPi, showAskDialog } from "../lib/child-pi.ts";
 
 type ExecFn = (command: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
@@ -115,7 +116,7 @@ function sendResult(pi: ExtensionAPI, header: string, text: string, error: strin
 
 interface CommandEntry {
 	name: string;
-	model: string;
+	tier: ModelTier;
 	thinking: string;
 	prompt: string;
 }
@@ -388,14 +389,23 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("Usage: /spawn <task>", "warning");
 				return;
 			}
+			let resolved: Awaited<ReturnType<typeof resolveChildModel>>;
+			try {
+				resolved = await resolveChildModel(ctx, "cheap");
+			} catch (err) {
+				if (!ctx.hasUI) throw err;
+				ctx.ui.notify(`pi-spawn: ${err instanceof Error ? err.message : String(err)}`, "error");
+				return;
+			}
 			const opts = {
 				task: SPAWN_INSTRUCTIONS + task,
 				cwd: ctx.cwd,
-				model: "anthropic/claude-haiku-5-5",
+				model: modelName(resolved.model),
+				models: resolved.models,
 				thinking: "low",
 				tools: "read,grep,find,ls",
 			};
-			const header = truncate(`spawn: ${task}`, LINE_WIDTH);
+			const header = truncate(`spawn · ${opts.model}: ${task}`, LINE_WIDTH);
 			if (ctx.hasUI) {
 				await runWithBox(pi, ctx, header, opts);
 			} else {
@@ -408,12 +418,21 @@ export default function (pi: ExtensionAPI) {
 		pi.registerCommand(entry.name, {
 			description: `Fast command: /${entry.name}`,
 			handler: async (args, ctx) => {
+				let resolved: Awaited<ReturnType<typeof resolveChildModel>>;
+				try {
+					resolved = await resolveChildModel(ctx, entry.tier);
+				} catch (err) {
+					if (!ctx.hasUI) throw err;
+					ctx.ui.notify(`pi-spawn: ${err instanceof Error ? err.message : String(err)}`, "error");
+					return;
+				}
 				const rawPrompt = readFileSync(join(DIR, entry.prompt), "utf8");
 				const task = args.trim()
 					? `${EXEC_PREAMBLE}${rawPrompt}\n\nAdditional context: ${args.trim()}`
 					: `${EXEC_PREAMBLE}${rawPrompt}`;
-				const opts = { task, cwd: ctx.cwd, model: entry.model, thinking: entry.thinking };
-				const header = `/${entry.name} · ${entry.model} · ${entry.thinking}`;
+				const model = modelName(resolved.model);
+				const opts = { task, cwd: ctx.cwd, model, models: resolved.models, thinking: entry.thinking };
+				const header = `/${entry.name} · ${model} · ${entry.thinking}`;
 				if (ctx.hasUI) {
 					await runWithBox(pi, ctx, header, opts);
 				} else {

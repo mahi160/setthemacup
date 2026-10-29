@@ -1,31 +1,31 @@
 [
   {
     "name": "commit",
-    "model": "anthropic/claude-haiku-5-5",
+    "tier": "cheap",
     "thinking": "high",
     "prompt": "commit.md"
   },
   {
     "name": "pr",
-    "model": "anthropic/claude-sonnet-5-5",
+    "tier": "balanced",
     "thinking": "medium",
     "prompt": "pr.md"
   },
   {
     "name": "pr-check",
-    "model": "anthropic/claude-opus-5-5",
+    "tier": "strongest",
     "thinking": "high",
     "prompt": "pr-check.md"
   },
   {
     "name": "review",
-    "model": "anthropic/claude-opus-5-5",
+    "tier": "strongest",
     "thinking": "high",
     "prompt": "review.md"
   },
   {
     "name": "css-audit",
-    "model": "anthropic/claude-sonnet-5-5",
+    "tier": "balanced",
     "thinking": "medium",
     "prompt": "css-audit.md"
   }
