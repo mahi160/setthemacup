@@ -264,7 +264,9 @@ export default function (pi: ExtensionAPI) {
 					const modelId = ctx.model?.id ?? "no-model";
 					const displayName = MODEL_NAMES[modelId] ?? ctx.model?.name ?? modelId;
 					const provider = ctx.model?.provider ?? "unknown";
-					const identity = theme.fg("dim", `${provider} · ${displayName}`);
+					// pi-orca is on while its delegate tool is active
+					const orca = pi.getActiveTools().includes("delegate") ? `${theme.fg("accent", "◈")} ` : "";
+					const identity = orca + theme.fg("dim", `${provider} · ${displayName}`);
 					const details: string[] = [];
 					if (ctx.model?.reasoning) {
 						details.push(theme.fg("dim", ctx.thinkingLevel ?? "off"));
