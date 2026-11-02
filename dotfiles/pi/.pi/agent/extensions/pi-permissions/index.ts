@@ -7,7 +7,9 @@
  * - Writes (write / edit / mutating bash): allowed inside cwd, ~/.pi, and temp dirs;
  *   elsewhere ask for confirmation (subagents relay the dialog); blocked when there is no UI.
  * - "Yes, for this session" remembers approval for that path and operation until the
- *   session ends. Auto mode allows writes outside the project without asking.
+ *   session ends; on a secure read it covers all secure reads, on a write/edit outside
+ *   the project it covers all such writes. Auto mode allows write/edit outside the project
+ *   and secure reads without asking.
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -132,7 +134,11 @@ type Decision = { block: true; reason: string } | undefined;
 const AUTO_KEY = "alt+a";
 const YES = "Yes";
 const YES_SESSION = "Yes, for this session";
+const YES_SESSION_SECURE = "Yes, all secure reads this session";
 const NO = "No";
+const SECURE_READ_KEY = "read:secure";
+const YES_SESSION_WRITES = "Yes, all writes outside the project this session";
+const OUTSIDE_WRITE_KEY = "write:outside";
 
 export default function (pi: ExtensionAPI) {
 	let auto = false;
@@ -143,13 +149,19 @@ export default function (pi: ExtensionAPI) {
 		ctx.ui.setStatus("pi-permissions", on ? "auto mode" : undefined);
 	}
 
-	async function askAccess(target: string, detail: string, reason: string, ctx: ExtensionContext): Promise<Decision> {
-		const key = `${detail.split(" ", 1)[0]}:${target}`;
+	async function askAccess(
+		target: string,
+		detail: string,
+		reason: string,
+		ctx: ExtensionContext,
+		key = `${detail.split(" ", 1)[0]}:${target}`,
+		sessionLabel = YES_SESSION,
+	): Promise<Decision> {
 		if (approved.has(key) || (auto && /^(write|edit)\b/.test(detail))) return undefined;
 		if (!ctx.hasUI) return { block: true, reason: `${reason} (no UI to confirm)` };
-		const choice = await ctx.ui.select(`Allow access?\n${target}\n\n${detail}`, [YES, YES_SESSION, NO]);
-		if (choice === YES_SESSION) approved.add(key);
-		return choice === YES || choice === YES_SESSION ? undefined : { block: true, reason: `${reason} (denied by user)` };
+		const choice = await ctx.ui.select(`Allow access?\n${target}\n\n${detail}`, [YES, sessionLabel, NO]);
+		if (choice === sessionLabel) approved.add(key);
+		return choice === YES || choice === sessionLabel ? undefined : { block: true, reason: `${reason} (denied by user)` };
 	}
 
 	function askWrite(target: string, detail: string, ctx: ExtensionContext): Promise<Decision> {
@@ -166,10 +178,10 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerShortcut(AUTO_KEY, {
-		description: "pi-permissions: toggle auto mode (allow writes outside the project)",
+		description: "pi-permissions: toggle auto mode (allow writes outside the project and secure reads)",
 		handler: (ctx) => {
 			setAuto(!auto, ctx);
-			ctx.ui.notify(`auto mode ${auto ? "on: writes outside the project are allowed" : "off"}`, "info");
+			ctx.ui.notify(`auto mode ${auto ? "on: writes outside the project and secure reads are allowed" : "off"}`, "info");
 		},
 	});
 
@@ -179,14 +191,30 @@ export default function (pi: ExtensionAPI) {
 		if (READ_TOOLS.has(event.toolName)) {
 			if (typeof input.path !== "string") return undefined;
 			const resolved = resolvePath(input.path, ctx.cwd);
-			return isSecurePath(resolved) ? askSecure(resolved, `${event.toolName} ${resolved}`, ctx) : undefined;
+			if (!isSecurePath(resolved) || auto) return undefined;
+			return askAccess(
+				resolved,
+				`${event.toolName} ${resolved}`,
+				`Refusing access to secure path: ${resolved}`,
+				ctx,
+				SECURE_READ_KEY,
+				YES_SESSION_SECURE,
+			);
 		}
 
 		if (event.toolName === "write" || event.toolName === "edit") {
 			if (typeof input.path !== "string") return undefined;
 			const resolved = resolvePath(input.path, ctx.cwd);
 			if (isSecurePath(resolved)) return askSecure(resolved, `${event.toolName} ${resolved}`, ctx);
-			return isWritable(resolved, ctx.cwd) ? undefined : askWrite(resolved, `${event.toolName} ${resolved}`, ctx);
+			if (isWritable(resolved, ctx.cwd)) return undefined;
+			return askAccess(
+				resolved,
+				`${event.toolName} ${resolved}`,
+				`Write outside cwd, ~/.pi and temp dirs: ${resolved}`,
+				ctx,
+				OUTSIDE_WRITE_KEY,
+				YES_SESSION_WRITES,
+			);
 		}
 
 		if (event.toolName === "bash" && typeof input.command === "string") {
