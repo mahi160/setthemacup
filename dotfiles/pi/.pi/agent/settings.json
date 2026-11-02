@@ -21,7 +21,7 @@
     "anthropicExtraUsage": false
   },
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6-luna",
+  "defaultModel": "gpt-6.1-sol",
   "enabledModels": [
     "anthropic/claude-haiku-5-5",
     "anthropic/claude-opus-5-5",
@@ -60,10 +60,12 @@
   ],
   "lastChangelogVersion": "1.4.0",
   "modelThinkingLevels": {
-    "anthropic/claude-haiku-4-5": "high",
-    "anthropic/claude-sonnet-5-5": "high",
+    "anthropic/claude-haiku-5-5": "medium",
+    "anthropic/claude-sonnet-5-5": "medium",
     "anthropic/claude-opus-5-5": "medium",
-    "openai-codex/gpt-6-luna": "high"
+    "openai-codex/gpt-6.1-sol": "medium",
+    "openai-codex/gpt-6.1-terra": "medium",
+    "openai-codex/gpt-6-luna": "low"
   },
   "deviceId": "87852102-3f1e-40e3-ab9b-c4a500ea171d"
 }

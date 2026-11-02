@@ -4,9 +4,9 @@
       "url": "https://mcp.context7.com/mcp"
     },
     "chrome-devtools": {
-      "command": "npx",
+      "command": "pnpm",
       "args": [
-        "-y",
+        "dlx",
         "chrome-devtools-mcp@1.11.0",
         "--executablePath",
         "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
