@@ -20,7 +20,9 @@
     {"name":"mole","category":"System","desc":"Disk analyzer + app uninstaller (`mo analyze`, `mo uninstall`) — run by hand"},
     {"name":"openfortivpn","category":"System","desc":"FortiGate VPN with SAML/SSO (`vpn`)"},
     {"name":"mpv","category":"Inbox","desc":"Media player based on MPlayer and mplayer2"},
-    {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"}
+    {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"},
+    {"name":"kind","category":"Inbox","desc":"Run local Kubernetes cluster in Docker"},
+    {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"}
   ],
   "casks": [
     {"name":"ghostty","category":"Terminal","desc":"Terminal"},
@@ -42,6 +44,8 @@
     {"name":"transmission","category":"Media","desc":"Torrent client"},
     {"name":"mahi160/tbis/tbis","category":"Media","desc":"tbis — my app"},
     {"name":"font-cascadia-code-nf","category":"Fonts","desc":"Cascadia Code Nerd Font"},
-    {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"}
+    {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"},
+    {"name":"android-platform-tools","category":"Inbox","desc":"Android SDK component"},
+    {"name":"android-commandlinetools","category":"Inbox","desc":"Command-line tools for building and debugging Android apps"}
   ]
 }
