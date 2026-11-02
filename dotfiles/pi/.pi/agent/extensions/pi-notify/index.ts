@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { basename } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { CHILD_ENV } from "../lib/child-pi.ts";
 
 type Kind = "done" | "error" | "aborted" | "ask";
 
@@ -119,6 +120,8 @@ export default function (pi: ExtensionAPI): void {
   });
 
   pi.on("agent_settled", (_event, ctx) => {
+    if (process.env[CHILD_ENV]) return;
+
     const durationMs = startedAt ? Date.now() - startedAt : 0;
     if (durationMs < MIN_DURATION_MS) return;
 
