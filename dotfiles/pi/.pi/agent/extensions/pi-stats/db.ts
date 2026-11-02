@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { UsageHistory } from "../lib/usage-history.ts";
 
 export type Run = {
   id: string;
@@ -43,7 +44,12 @@ let db: DatabaseSync | undefined;
 
 export function openDb(): DatabaseSync {
   if (db) return db;
-  db = new DatabaseSync(join(getAgentDir(), "pi-stats.db"));
+  const path = join(getAgentDir(), "pi-stats.db");
+  closeSync(openSync(path, "a", 0o600));
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    if (existsSync(file)) chmodSync(file, 0o600);
+  }
+  db = new DatabaseSync(path, { timeout: 5000 });
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS runs (
@@ -61,6 +67,7 @@ export function openDb(): DatabaseSync {
       tokens_before INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0
     );
   `);
+  new UsageHistory(db);
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version < SCHEMA_VERSION) {
     migrate(db);
