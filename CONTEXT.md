@@ -9,8 +9,8 @@ One of the 5 personal slash commands (`/commit`, `/pr`, `/pr-check`, `/review`, 
 _Avoid_: subagent (that's the generic, general-purpose delegation the `pi-subagents` package still provides for everything else — chains, parallel, async, the `research`/`code-review` skills)
 
 **Command registry**:
-`dotfiles/pi/.pi/agent/extensions/pi-spawn/commands.json` — one entry per Fast command: `{name, model, thinking, prompt}`. `prompt` is a filename resolved relative to the `pi-spawn/` folder (e.g. `"commit.md"`), not a path elsewhere. `model` is a full `provider/id` string. Current entries: `commit` → `haiku-5-5` + `low`; `pr`/`css-audit` → `sonnet-5-5` + `medium`; `pr-check`/`review` → `opus-5-5` + `high`. `pr-check` and `review` prompts tell the model to hand bulk reading to a `haiku-5-5:high` child `pi -p` process.
-_Avoid_: agents/*.md frontmatter (superseded — model/thinking live in the registry, prompt files are plain instructions, same shape as today's `commit.md`)
+`dotfiles/pi/.pi/agent/extensions/pi-spawn/commands.json` — one entry per Fast command: `{name, tier, thinking, prompt}`. `prompt` is a filename resolved relative to the `pi-spawn/` folder (e.g. `"commit.md"`), not a path elsewhere. `tier` selects a provider-relative child model; see [child model routing](dotfiles/pi/.pi/agent/extensions/lib/README.md) for the model matrix. `pr-check` and `review` use inherited tier variables for their nested `pi -p` children.
+_Avoid_: agents/*.md frontmatter (superseded — tier/thinking live in the registry, prompt files are plain instructions, same shape as today's `commit.md`)
 
 **Ask-bridge**:
 The mechanism letting a running command's RPC child relay a genuine `extension_ui_request` back to the real user. It does not auto-pop a dialog: the run enters the Pending question state and the widget waits; pressing `ctrl+shift+a` opens the real prompt (`ctx.ui.select`/`confirm`/`input`), sends the answer back over the RPC channel, and the child resumes — no rerun, no sentinel text (see ADR 0004; supersedes the original `ASK:`-sentinel-and-rerun design from ADR 0001).
@@ -48,7 +48,7 @@ The `pi-orca` extension (`dotfiles/pi/.pi/agent/extensions/pi-orca/`): gives the
 _Avoid_: subagent (generic delegation), orchestrator mode (Orca never removes edit/write)
 
 **Role**:
-One of four fixed worker setups a `delegate` call names: `scout` (Haiku, read-only), `tester` (Haiku, runs checks, no edits), `coder` (Sonnet, full tools, one at a time), `reviewer` (Sonnet, reviews the uncommitted diff). Model, thinking, tools, and prompt are fixed in `pi-orca/index.ts`; the orchestrator picks the role, no router model involved.
+One of four fixed worker setups a `delegate` call names: `scout` (cheap tier, read-only), `tester` (cheap tier, runs checks, no edits), `coder` (balanced tier, full tools, one at a time), `reviewer` (balanced tier, reviews the uncommitted diff). Tier, thinking, tools, and prompt are fixed in `pi-orca/index.ts`; the shared child model resolver follows the session provider. The orchestrator picks the role, no router model involved.
 _Avoid_: profile, agent
 
 **Child runner**:
