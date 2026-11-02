@@ -13,6 +13,8 @@ if cd -P -- "$cwd" 2>/dev/null; then
   cwd="$PWD"
   accessible=true
 fi
+# onefetch needs a git repo; show nothing elsewhere.
+"$accessible" && git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
 if [[ "$cwd" -ef "$HOME" ]]; then
   name='~'
@@ -53,7 +55,7 @@ fi
 
 if "$accessible" && ! "$fresh"; then
   if snapshot="$(
-    timeout -k 1 3 onefetch . --output json --number-of-languages 5 --no-title \
+    timeout -k 1 3 onefetch . --output json --number-of-languages 10 --no-title \
       --disabled-fields project description head pending version created dependencies authors last-change contributors url commits churn license 2>/dev/null |
       timeout -k 1 3 "$node_bin" "$repo/installer/src/project-stats.ts"
   )"; then

@@ -61,16 +61,8 @@ test('quota formatting distinguishes zero, fresh, stale, expired, and unsupporte
   }
 });
 
-test('tmux uses compact 5h/7d used percentages and theme variables', () => {
-  const output = renderTmuxUsage({
-    'openai-codex': { fetchedAt: START, windows: [{ label: '5h', remaining: 7 }, { label: '7d', remaining: 18 }] },
-    anthropic: { fetchedAt: START, windows: [{ label: '5h', remaining: 6 }, { label: '7d', remaining: 99 }] },
-  }, START);
-  const plain = output.replace(/#\[[^\]]*\]/g, '');
-  assert.equal(plain, ` ${PROVIDER_ICONS['openai-codex']}  93%/82% | ${PROVIDER_ICONS.anthropic}  94%/1% `);
-  assert.match(output, /@thm_acc3/);
-  assert.match(output, /@thm_success/);
-  assert.doesNotMatch(output, /5h|7d|▰|#[a-f0-9]{6}/);
+// Rendered format is covered in tmux-status.test.ts.
+test('tmux renders nothing without readings', () => {
   assert.equal(renderTmuxUsage({}, START), '');
   assert.equal(renderTmuxUsage({ 'openai-codex': { fetchedAt: 0 } }, START), '');
 });
@@ -193,11 +185,6 @@ test('a login changed during a fetch cannot publish the previous account quota',
   authPath = f.authPath;
   assert.equal(await f.reader.refresh('anthropic'), undefined);
   assert.deepEqual(await readdir(f.cacheDir), []);
-});
-
-test('tmux preserves 5h / 7d positions when only one window is supported', () => {
-  const output = renderTmuxUsage({ anthropic: { fetchedAt: START, windows: [{ label: '7d', remaining: 99 }] } }, START);
-  assert.equal(output.replace(/#\[[^\]]*\]/g, ''), ` ${PROVIDER_ICONS.anthropic}  —/1% `);
 });
 
 test('invalid cache JSON is rebuilt and cancellation releases the lock', async (t) => {

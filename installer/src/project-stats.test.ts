@@ -83,5 +83,5 @@ test('real Onefetch statistics are cached privately and compact tmux output is p
   assert.equal(run(), '󰅩 1.2k · 󰋊 1k | ');
   await writeFile(cache, '1\nold\nold\nold\n');
   assert.equal(run(), output);
-  assert.equal(run(home), '󰅩 ? · 󰋊 ? | —');
+  assert.equal(run(home), '');
 });

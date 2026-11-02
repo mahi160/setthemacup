@@ -11,6 +11,9 @@ const icons = new Map(Object.entries({
   sql: '', toml: '', xml: '󰗀', vue: '', svelte: '', dockerfile: '', makefile: '',
 }));
 
+// onefetch reports these separately; show them with their base language's icon
+const aliases = new Map([['tsx', 'typescript'], ['jsx', 'javascript']]);
+
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -52,8 +55,16 @@ export function parseProjectStats(data: unknown): { lines: number; bytes: number
   if (lines === undefined || bytes === undefined || languages === undefined) {
     throw new Error('Missing Onefetch statistics');
   }
-  const ranked = languages.sort((a, b) => b.percentage - a.percentage)
-    .map(({ language }) => icons.get(language.toLowerCase()) ?? '󰅩');
+  // sum split languages (ts + tsx) under one name; ties rank alphabetically so output is stable
+  const totals = new Map<string, number>();
+  for (const { language, percentage } of languages) {
+    const key = language.toLowerCase();
+    const name = aliases.get(key) ?? key;
+    totals.set(name, (totals.get(name) ?? 0) + percentage);
+  }
+  const ranked = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => {
+    return icons.get(name) ?? '󰅩';
+  });
   return { lines, bytes, icons: [...new Set(ranked)].slice(0, 5).join(' ') || '—' };
 }
 
