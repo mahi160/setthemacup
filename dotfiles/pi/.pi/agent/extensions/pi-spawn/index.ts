@@ -100,7 +100,10 @@ interface ResultDetails {
 	error?: string;
 }
 
-/** Deliver the finished run to the master session: a real message (LLM context + transcript), not a toast. */
+/**
+ * Deliver the finished run to the master session: a real message (LLM context + transcript), not a toast.
+ * No turn is triggered: spawn work is isolated, so the master only sees the result and acts when the user asks.
+ */
 function sendResult(pi: ExtensionAPI, header: string, text: string, error: string | undefined): void {
 	const body = error ?? text ?? "(no output)";
 	pi.sendMessage<ResultDetails>(
@@ -110,7 +113,7 @@ function sendResult(pi: ExtensionAPI, header: string, text: string, error: strin
 			display: true,
 			details: { header, output: text, error },
 		},
-		{ triggerTurn: true },
+		{ triggerTurn: false },
 	);
 }
 
