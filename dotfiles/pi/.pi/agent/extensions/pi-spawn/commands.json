@@ -2,7 +2,7 @@
   {
     "name": "commit",
     "tier": "cheap",
-    "thinking": "high",
+    "thinking": "medium",
     "prompt": "commit.md"
   },
   {
@@ -14,12 +14,14 @@
   {
     "name": "pr-check",
     "tier": "strongest",
+    "tiers": { "anthropic": "balanced" },
     "thinking": "high",
     "prompt": "pr-check.md"
   },
   {
     "name": "review",
     "tier": "strongest",
+    "tiers": { "anthropic": "balanced" },
     "thinking": "high",
     "prompt": "review.md"
   },

@@ -2,7 +2,7 @@ Audit a PR. Output one HTML file. No fillers, fewest words that stay clear.
 
 Precision over recall. A false finding costs more than a missed nit: the author (often an agent) will act on it. Report only issues you can prove from code. Zero issues is a normal, good result.
 
-Delegate bulk reading and other non-thinking work (reading changed files, grepping usages, collecting context, installing deps, taking screenshots) to a cheap child: `pi -p --no-session --provider "${PI_CHILD_CHEAP_MODEL%%/*}" --model "${PI_CHILD_CHEAP_MODEL:?missing child model routing}:high" "<task>"`; add `--tools read,grep,find,ls` for read-only tasks. Keep judgment (finding and rating issues) in this session; only step 3b verification runs in children.
+Handle small-scope discovery directly. For substantial discovery, optionally delegate one bounded bulk reading or other non-thinking task (reading changed files, grepping usages, collecting context, installing deps, taking screenshots) to a cheap child: `pi -p --no-session --provider "${PI_CHILD_CHEAP_MODEL%%/*}" --model "${PI_CHILD_CHEAP_MODEL:?missing child model routing}:low" "<task>"`; add `--tools read,grep,find,ls` for read-only tasks. Keep judgment (finding and rating issues) in this session; step 3b verification runs in children.
 
 Target from user input (additional context):
 - PR number or URL given → that PR.

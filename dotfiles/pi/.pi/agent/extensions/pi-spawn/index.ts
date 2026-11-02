@@ -117,6 +117,8 @@ function sendResult(pi: ExtensionAPI, header: string, text: string, error: strin
 interface CommandEntry {
 	name: string;
 	tier: ModelTier;
+	/** Per-provider tier override, keyed by the parent session's provider. */
+	tiers?: Record<string, ModelTier>;
 	thinking: string;
 	prompt: string;
 }
@@ -403,6 +405,8 @@ export default function (pi: ExtensionAPI) {
 				model: modelName(resolved.model),
 				models: resolved.models,
 				thinking: "low",
+				source: "spawn",
+				parentSessionId: ctx.sessionManager.getSessionId(),
 				tools: "read,grep,find,ls",
 			};
 			const header = truncate(`spawn · ${opts.model}: ${task}`, LINE_WIDTH);
@@ -420,7 +424,8 @@ export default function (pi: ExtensionAPI) {
 			handler: async (args, ctx) => {
 				let resolved: Awaited<ReturnType<typeof resolveChildModel>>;
 				try {
-					resolved = await resolveChildModel(ctx, entry.tier);
+					const provider = ctx.model?.provider;
+					resolved = await resolveChildModel(ctx, (provider && entry.tiers?.[provider]) || entry.tier);
 				} catch (err) {
 					if (!ctx.hasUI) throw err;
 					ctx.ui.notify(`pi-spawn: ${err instanceof Error ? err.message : String(err)}`, "error");
@@ -431,7 +436,10 @@ export default function (pi: ExtensionAPI) {
 					? `${EXEC_PREAMBLE}${rawPrompt}\n\nAdditional context: ${args.trim()}`
 					: `${EXEC_PREAMBLE}${rawPrompt}`;
 				const model = modelName(resolved.model);
-				const opts = { task, cwd: ctx.cwd, model, models: resolved.models, thinking: entry.thinking };
+				const opts = {
+					task, cwd: ctx.cwd, model, models: resolved.models, thinking: entry.thinking,
+					source: `spawn:${entry.name}`, parentSessionId: ctx.sessionManager.getSessionId(),
+				};
 				const header = `/${entry.name} · ${model} · ${entry.thinking}`;
 				if (ctx.hasUI) {
 					await runWithBox(pi, ctx, header, opts);
