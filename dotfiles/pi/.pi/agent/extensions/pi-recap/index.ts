@@ -20,6 +20,8 @@ import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil
 import { Text } from "@earendil-works/pi-tui";
 import { resolveChildModel } from "../lib/child-models.ts";
 import { CHILD_ENV } from "../lib/child-pi.ts";
+import { UsageHistory } from "../lib/usage-history.ts";
+import { openDb } from "../pi-stats/db.ts";
 
 const IDLE_MS = 40 * 60_000;
 // transcript growth below this since the last recap counts as "nothing much happened"
@@ -100,6 +102,7 @@ export default function (pi: ExtensionAPI) {
 	let recappedChars = 0;
 	let inFlight: AbortController | undefined;
 	let unsubscribe: (() => void) | undefined;
+	let historyWarning = false;
 
 	async function recap(ctx: ExtensionContext, force: boolean): Promise<void> {
 		if (inFlight || !ctx.isIdle()) return;
@@ -110,14 +113,22 @@ export default function (pi: ExtensionAPI) {
 		try {
 			// cheap tier only: never fall back to the session's model
 			const { model } = await resolveChildModel(ctx, "cheap", force);
-			const reply = await ctx.modelRegistry.complete(
+			const reply = await ctx.modelRegistry.streamSimple(
 				model,
 				{
 					systemPrompt: SYSTEM_PROMPT,
 					messages: [{ role: "user", content: `<transcript>\n${text}\n</transcript>`, timestamp: Date.now() }],
 				},
-				{ maxTokens: 2048, signal: inFlight.signal },
-			);
+				{ reasoning: "low", maxTokens: 2048, signal: inFlight.signal },
+			).result();
+			try {
+				new UsageHistory(openDb()).recordRequest({
+					sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, source: "recap", thinking: "low",
+				}, reply);
+			} catch {
+				if (!historyWarning) ctx.ui.notify("Recap usage history could not be saved.", "warning");
+				historyWarning = true;
+			}
 			const out = textOf(reply.content.filter((c) => c.type === "text")).trim();
 			if (reply.stopReason === "error" || !out) throw new Error(reply.errorMessage ?? "empty recap");
 			recappedChars = chars;
