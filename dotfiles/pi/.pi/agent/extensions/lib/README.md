@@ -14,23 +14,34 @@ These are exact provider IDs. An `openai` API-key session, Bedrock, and other pr
 
 ## Jobs
 
+Orca has independent provider policies in `orca-policy.ts`:
+
+| Role | Claude model | Codex model | Thinking |
+|---|---|---|---|
+| scout | Haiku 5.5 (cheap) | Luna (cheap) | low |
+| tester | Haiku 5.5 (cheap) | Luna (cheap) | low |
+| coder | Sonnet 5.5 (balanced) | Sol 6.1 (strongest) | medium |
+| reviewer | Sonnet 5.5 (balanced) | Sol 6.1 (strongest) | high |
+
+Claude and Codex model tiers and thinking levels are configured separately, even where effort currently matches. Orca selects the policy from the current parent provider on every launch. It rejects cross-subscription inherited routing; missing models or authentication fail explicitly. No automatic switch between subscriptions occurs. Other providers retain their explicit session selection and cheap/cheap/balanced/balanced role tiers with low/low/medium/high effort.
+
+Other jobs retain the shared tier presets above:
+
 | Job | Tier | Thinking |
 |---|---|---|
-| Orca scout | cheap | low |
-| Orca tester | cheap | medium |
-| Orca coder | balanced | high |
-| Orca reviewer | balanced | high |
 | `/spawn` | cheap | low |
-| `/commit` | cheap | high |
+| `/commit` | cheap | medium |
 | `/pr` | balanced | medium |
 | `/css-audit` | balanced | medium |
-| `/pr-check` | strongest | high |
-| `/review` | strongest | high |
-| Nested bulk reading in `/pr-check` and `/review` | cheap | high |
+| `/pr-check` | strongest (balanced on `anthropic`) | high |
+| `/review` | strongest (balanced on `anthropic`) | high |
+| Optional bounded bulk reading in `/pr-check` and `/review` | cheap | low |
 | Nested candidate verification in `/pr-check` | balanced | high |
-| `/recap` and automatic recap (in-process, not a subprocess) | cheap | not explicitly set |
+| `/recap` and automatic recap (in-process, not a subprocess) | cheap | low |
 
-Role tools and prompts stay in Orca; Spawn's `commands.json` assigns tiers and thinking levels. Pi applies each model's supported thinking levels.
+Role tools and prompts stay in Orca; Spawn's `commands.json` assigns tiers and thinking levels, with an optional `tiers` map that overrides the tier per parent provider. Pi applies each model's supported thinking levels.
+
+The Orca main session plans: it keeps design decisions and small local edits, sends other implementation to `coder` once the plan is settled, and delegates other work only on explicit request or for substantial, bounded subtasks. Worker findings are reused, reports are concise, and checks are assigned explicitly so parent and child do not duplicate final verification. Reviewer effort stays high for explicitly requested reviews. See the [model-efficiency research](../../../../../../docs/research/model-efficiency.md) for vendor effort guidance and subscription-accounting caveats.
 
 ## Other providers
 
@@ -40,14 +51,14 @@ Automatic recap skips quietly until a selection exists and never opens a picker.
 
 ## Nested children
 
-`child-pi.ts` passes the resolved routing as `PI_CHILD_MODELS` and exposes `PI_CHILD_CHEAP_MODEL`, `PI_CHILD_BALANCED_MODEL`, and `PI_CHILD_STRONGEST_MODEL` for nested shell commands. Nested children inherit the resolved tiers rather than choosing again. RPC and nested shell launches constrain `--provider` as well as `--model` to prevent cross-provider resolution. `PI_CHILD=1` still disables Orca and Recap inside children.
+`child-pi.ts` passes the resolved routing as `PI_CHILD_MODELS` and exposes `PI_CHILD_CHEAP_MODEL`, `PI_CHILD_BALANCED_MODEL`, and `PI_CHILD_STRONGEST_MODEL` for nested shell commands. Nested children inherit the resolved tiers rather than choosing again. RPC and nested shell launches constrain `--provider` as well as `--model` to prevent cross-provider resolution. `PI_CHILD=1` still disables Orca and Recap inside children. `PI_USAGE_SOURCE` labels Orca roles and Spawn commands, and `PI_USAGE_PARENT_SESSION` links worker sessions to their caller. Nested shell children inherit those labels. See [usage history](../../../../../../docs/research/usage-history.md) for private per-response and subscription-quota recording.
 
 ## Focused checks
 
 From the repository root:
 
 ```bash
-node --test dotfiles/pi/.pi/agent/extensions/lib/child-models.test.ts
+node --test dotfiles/pi/.pi/agent/extensions/lib/child-models.test.ts dotfiles/pi/.pi/agent/extensions/lib/orca-policy.test.ts dotfiles/pi/.pi/agent/extensions/lib/child-usage.test.ts dotfiles/pi/.pi/agent/extensions/lib/usage-history.test.ts dotfiles/pi/.pi/agent/extensions/lib/usage-migration.test.ts
 ```
 
 The tests use an external registry/UI fixture and a local fake `pi` executable; they do not call a model provider.
