@@ -1,4 +1,5 @@
 import { type ModelTier, resolveChildModel } from "./child-models.ts";
+import { type QuotaProvider, type QuotaSnapshot, quotaExhausted } from "./subscription-usage.mts";
 
 export type OrcaRole = "scout" | "tester" | "coder" | "reviewer";
 
@@ -36,6 +37,12 @@ export const ORCA_MAIN_MODELS = new Map<string, { provider: string; id: string; 
 	["openai-codex", { provider: "openai-codex", id: "gpt-6.1-sol", label: "Codex" }],
 	["anthropic", { provider: "anthropic", id: "claude-opus-5-5", label: "Claude" }],
 ]);
+
+/** New sessions start on Claude unless its 5h or 7d quota is used up and Codex still has quota. */
+export function defaultOrcaProvider(readings: Partial<Record<QuotaProvider, QuotaSnapshot>>, now = Date.now()): QuotaProvider {
+	const out = (provider: QuotaProvider) => quotaExhausted(readings[provider], "5h", now) || quotaExhausted(readings[provider], "7d", now);
+	return out("anthropic") && !out("openai-codex") ? "openai-codex" : "anthropic";
+}
 
 /** The other orca subscription, in ORCA_MAIN_MODELS order. */
 export function nextOrcaProvider(provider: string | undefined): string {

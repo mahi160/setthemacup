@@ -89,6 +89,12 @@ export function quotaParts(snapshot: QuotaSnapshot | undefined, now = Date.now()
 	});
 }
 
+/** True when a reading that has not expired shows `label` fully used. */
+export function quotaExhausted(snapshot: QuotaSnapshot | undefined, label: QuotaLabel, now = Date.now()): boolean {
+	if (!snapshot || now - snapshot.fetchedAt >= MAX_AGE_MS) return false;
+	return snapshot.windows?.some((window) => window.label === label && window.remaining <= 0) ?? false;
+}
+
 function cacheEntry(value: unknown): value is CacheEntry {
 	return record(value) && typeof value.identity === "string" &&
 		typeof value.fetchedAt === "number" && Number.isFinite(value.fetchedAt) && value.fetchedAt >= 0 &&
@@ -214,8 +220,11 @@ export class SubscriptionUsage {
 export function renderTmuxUsage(readings: Partial<Record<QuotaProvider, QuotaSnapshot>>, now = Date.now()): string {
 	const colors: Record<QuotaTone, string> = { success: "#{@thm_fg}", warning: "#{@thm_warning}", error: "#{@thm_acc3}", dim: "#{@thm_gray}" };
 	const fg = (tone: QuotaTone, text: string) => `#[fg=${colors[tone]}]${text}#[fg=#{@thm_fg}]`;
-	const providers = QUOTA_PROVIDERS.filter((provider) => readings[provider]?.windows?.length);
-	if (!providers.length) return "";
+	const shown = QUOTA_PROVIDERS.filter((provider) => readings[provider]?.windows?.length);
+	if (!shown.length) return "";
+	// A provider whose weekly quota is used up is hidden until it resets.
+	const providers = shown.filter((provider) => !quotaExhausted(readings[provider], "7d", now));
+	if (!providers.length) return ` ${fg("error", "out of token, out of mind")} `;
 	return ` ${providers.map((provider) => {
 		const snapshot = readings[provider];
 		const parts = quotaParts(snapshot, now);

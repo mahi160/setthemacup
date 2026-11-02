@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { CHILD_MODELS_ENV, type ChildModels } from "./child-models.ts";
-import { nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "./orca-policy.ts";
+import { defaultOrcaProvider, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "./orca-policy.ts";
+import { MAX_AGE_MS } from "./subscription-usage.mts";
 
 type Ctx = Parameters<typeof resolveOrcaModel>[0];
 
@@ -117,4 +118,17 @@ test("orca main models stay on their subscription and Ctrl+L alternates between 
 	assert.equal(nextOrcaProvider("openai-codex"), "anthropic");
 	assert.equal(nextOrcaProvider("anthropic"), "openai-codex");
 	assert.equal(nextOrcaProvider("other"), "openai-codex");
+});
+
+test("new orca sessions prefer Claude until a Claude window is used up and Codex still has quota", () => {
+	const now = 1_800_000_000_000;
+	const used = (label: "5h" | "7d", fetchedAt = now) => ({ fetchedAt, windows: [{ label, remaining: 0 }] });
+	const open = { fetchedAt: now, windows: [{ label: "5h" as const, remaining: 50 }, { label: "7d" as const, remaining: 50 }] };
+	assert.equal(defaultOrcaProvider({}, now), "anthropic");
+	assert.equal(defaultOrcaProvider({ anthropic: open, "openai-codex": open }, now), "anthropic");
+	assert.equal(defaultOrcaProvider({ anthropic: used("5h"), "openai-codex": open }, now), "openai-codex");
+	assert.equal(defaultOrcaProvider({ anthropic: used("7d") }, now), "openai-codex");
+	assert.equal(defaultOrcaProvider({ anthropic: used("7d"), "openai-codex": used("5h") }, now), "anthropic");
+	// Expired readings say nothing about the quota.
+	assert.equal(defaultOrcaProvider({ anthropic: used("7d", now - MAX_AGE_MS) }, now), "anthropic");
 });

@@ -5,6 +5,7 @@
  *
  * On by default. `/orca` toggles the `delegate` tool (and the prompt guidelines that come with it).
  * While on, the main session is pinned to orca's main model for one subscription (ORCA_MAIN_MODELS);
+ * New sessions start on Claude, or Codex when Claude's quota is used up; resumed sessions keep their provider.
  * Ctrl+L switches between Claude orca and Codex orca. Other model changes require turning orca off;
  * with orca off, Ctrl+L cycles the scoped models as the built-in binding did.
  * Children get PI_CHILD=1 and skip this extension, so delegation never nests.
@@ -15,7 +16,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { type AskAnswer, type AskRequest, CHILD_ENV, runChildPi, showAskDialog } from "../lib/child-pi.ts";
 import { modelName } from "../lib/child-models.ts";
-import { nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "../lib/orca-policy.ts";
+import { defaultOrcaProvider, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "../lib/orca-policy.ts";
+import { QUOTA_PROVIDERS, type QuotaProvider, type QuotaSnapshot, SubscriptionUsage } from "../lib/subscription-usage.mts";
 
 const TOOL = "delegate";
 const MAX_OUTPUT_CHARS = 20_000;
@@ -105,11 +107,33 @@ export default function (pi: ExtensionAPI) {
 		}
 	}
 
+	const usage = new SubscriptionUsage();
+	let starts = 0;
+	const hasMessages = (ctx: ExtensionContext) => ctx.sessionManager.getEntries().some((entry) => entry.type === "message");
+
 	pi.on("session_start", async (_event, ctx) => {
-		// Keep a resumed session's subscription; otherwise start on the configured default provider.
-		const start = [ctx.model?.provider, pi.getSettings().defaultProvider].find((p) => p && ORCA_MAIN_MODELS.has(p));
-		orcaProvider = start ?? nextOrcaProvider(undefined);
+		const start = ++starts;
+		// Keep a resumed session's subscription.
+		if (hasMessages(ctx) && ctx.model && ORCA_MAIN_MODELS.has(ctx.model.provider)) {
+			orcaProvider = ctx.model.provider;
+			if (isOn()) await pinMainModel(ctx);
+			return;
+		}
+		orcaProvider = "anthropic";
 		if (isOn()) await pinMainModel(ctx);
+		// Check quota in the background so startup never waits on the network.
+		void (async () => {
+			const readings: Partial<Record<QuotaProvider, QuotaSnapshot>> = {};
+			await Promise.all(QUOTA_PROVIDERS.map(async (provider) => {
+				const snapshot = await usage.refresh(provider);
+				if (snapshot) readings[provider] = snapshot;
+			}));
+			const preferred = defaultOrcaProvider(readings);
+			// Skip if the session changed, the user switched or turned orca off, or the conversation started.
+			if (start !== starts || preferred === orcaProvider || orcaProvider !== "anthropic" || !isOn() || hasMessages(ctx)) return;
+			orcaProvider = preferred;
+			if (await pinMainModel(ctx)) ctx.ui.notify(`orca: Claude quota is used up; using ${ORCA_MAIN_MODELS.get(preferred)?.label}`, "info");
+		})().catch((error) => ctx.ui.notify(`orca: quota check failed: ${error instanceof Error ? error.message : String(error)}`, "warning"));
 	});
 
 	pi.on("model_select", async (_event, ctx) => {
