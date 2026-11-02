@@ -2,5 +2,7 @@
   "tui.select.down": ["down", "ctrl+n"],
   "tui.select.up": ["up", "ctrl+p"],
   "app.interrupt": ["ctrl+q"],
-  "app.model.cycleForward": ["ctrl+l"]
+  "app.model.cycleForward": [],
+  "app.model.select": [],
+  "app.tree.filter.labeledOnly": ["alt+l"]
 }
