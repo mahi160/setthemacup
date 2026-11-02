@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import { CHILD_MODELS_ENV, type ChildModels } from "./child-models.ts";
+import { nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "./orca-policy.ts";
+
+type Ctx = Parameters<typeof resolveOrcaModel>[0];
+
+function model(provider: string, id: string): Model<Api> {
+	return {
+		id, name: id, provider, api: "openai-completions", baseUrl: "https://example.invalid",
+		reasoning: true, input: ["text"], contextWindow: 1000, maxTokens: 100,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	};
+}
+
+const catalog = [
+	model("anthropic", "claude-haiku-5-5"),
+	model("anthropic", "claude-sonnet-5-5"),
+	model("openai-codex", "gpt-6-luna"),
+	model("openai-codex", "gpt-6.1-sol"),
+];
+
+function context(provider: string, available = catalog, authed = available): Ctx {
+	return {
+		model: model(provider, "parent"),
+		modelRegistry: {
+			find: (p, id) => available.find((m) => m.provider === p && m.id === id),
+			getAvailable: () => authed,
+			hasConfiguredAuth: (m) => authed.includes(m),
+		},
+		sessionManager: { getSessionId: () => "orca-policy-test" },
+		hasUI: false,
+		ui: { select: async () => { throw new Error("Unexpected provider picker"); } },
+	};
+}
+
+function isolateEnv(t: TestContext) {
+	const saved = process.env[CHILD_MODELS_ENV];
+	delete process.env[CHILD_MODELS_ENV];
+	t.after(() => {
+		if (saved === undefined) delete process.env[CHILD_MODELS_ENV];
+		else process.env[CHILD_MODELS_ENV] = saved;
+	});
+}
+
+const expectations: Record<string, Record<OrcaRole, [string, string]>> = {
+	anthropic: {
+		scout: ["claude-haiku-5-5", "low"],
+		tester: ["claude-haiku-5-5", "low"],
+		coder: ["claude-sonnet-5-5", "medium"],
+		reviewer: ["claude-sonnet-5-5", "high"],
+	},
+	"openai-codex": {
+		scout: ["gpt-6-luna", "low"],
+		tester: ["gpt-6-luna", "low"],
+		coder: ["gpt-6.1-sol", "medium"],
+		reviewer: ["gpt-6.1-sol", "high"],
+	},
+};
+
+for (const provider of ["anthropic", "openai-codex"]) {
+	for (const role of ["scout", "tester", "coder", "reviewer"] as const) {
+		test(`${provider} ${role} uses its own model and effort policy`, async (t) => {
+			isolateEnv(t);
+			const resolved = await resolveOrcaModel(context(provider), role);
+			assert.equal(resolved.model.provider, provider);
+			assert.deepEqual([resolved.model.id, resolved.thinking], expectations[provider][role]);
+		});
+	}
+
+	test(`${provider} missing coder model fails instead of using another model or subscription`, async (t) => {
+		isolateEnv(t);
+		const available = catalog.filter((m) => m.id !== expectations[provider].coder[0]);
+		await assert.rejects(resolveOrcaModel(context(provider, available), "coder"), /not available/);
+	});
+
+	test(`${provider} missing authentication fails instead of switching subscription`, async (t) => {
+		isolateEnv(t);
+		const authed = catalog.filter((m) => m.provider !== provider);
+		await assert.rejects(resolveOrcaModel(context(provider, catalog, authed), "coder"), /no configured authentication/);
+	});
+
+	test(`${provider} rejects inherited routing to another subscription`, async (t) => {
+		isolateEnv(t);
+		const other = provider === "anthropic" ? "openai-codex/gpt-6.1-sol" : "anthropic/claude-sonnet-5-5";
+		const inherited: ChildModels = { cheap: other, balanced: other, strongest: other };
+		process.env[CHILD_MODELS_ENV] = JSON.stringify(inherited);
+		await assert.rejects(resolveOrcaModel(context(provider), "coder"), /worker must stay on/);
+	});
+}
+
+test("switching the parent provider switches Orca policy without changing session", async (t) => {
+	isolateEnv(t);
+	const ctx = context("anthropic");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
+	ctx.model = model("openai-codex", "parent");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "gpt-6.1-sol");
+	ctx.model = model("anthropic", "parent");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
+});
+
+test("other providers retain explicit session model selection and balanced coder policy", async (t) => {
+	isolateEnv(t);
+	const custom = model("custom", "chosen");
+	const ctx = context("custom", [custom]);
+	ctx.hasUI = true;
+	ctx.ui.select = async (_title, options) => options[0];
+	const resolved = await resolveOrcaModel(ctx, "coder");
+	assert.equal(resolved.model, custom);
+	assert.equal(resolved.thinking, "medium");
+});
+
+test("orca main models stay on their subscription and Ctrl+L alternates between them", () => {
+	for (const [provider, main] of ORCA_MAIN_MODELS) assert.equal(main.provider, provider);
+	assert.equal(nextOrcaProvider(undefined), "openai-codex");
+	assert.equal(nextOrcaProvider("openai-codex"), "anthropic");
+	assert.equal(nextOrcaProvider("anthropic"), "openai-codex");
+	assert.equal(nextOrcaProvider("other"), "openai-codex");
+});

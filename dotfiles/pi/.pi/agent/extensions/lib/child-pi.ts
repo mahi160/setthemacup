@@ -36,6 +36,8 @@ export interface RunOptions {
 	model: string;
 	models: ChildModels;
 	thinking: string;
+	source?: string;
+	parentSessionId?: string;
 	tools?: string; // omit for full default tool access
 	signal?: AbortSignal;
 	onLog: (line: string) => void;
@@ -138,7 +140,11 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 		const child = spawn("pi", args, {
 			cwd: opts.cwd,
 			stdio: ["pipe", "pipe", "pipe"],
-			env: { ...process.env, ...childModelEnv(opts.models), [CHILD_ENV]: "1" },
+			env: {
+				...process.env, ...childModelEnv(opts.models), [CHILD_ENV]: "1",
+				PI_USAGE_SOURCE: opts.source ?? process.env.PI_USAGE_SOURCE ?? "child",
+				PI_USAGE_PARENT_SESSION: opts.parentSessionId ?? process.env.PI_USAGE_PARENT_SESSION ?? "",
+			},
 		});
 
 		let stderr = "";
