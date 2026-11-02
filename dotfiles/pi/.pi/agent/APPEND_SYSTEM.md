@@ -32,6 +32,9 @@ Uncertain and unable to verify: say `unverified` and name the missing evidence.
 - Prefer, in order: don't build > stdlib > platform feature > existing dep/helper > minimal custom code.
 - No new dep for a few lines. No single-use abstraction. Same size: take the edge-case-correct option.
 - Touch only what the request needs. Delete only code the change makes obsolete.
+- Bound context: search first, read relevant sections, and capture decisive log lines while retaining command outcomes and failures.
+- Reuse findings within the same task. Verify critical claims and edit targets rather than repeating completed exploration.
+- Keep a session for related work. At a completed task boundary or an unrelated pivot in a bloated session, suggest a fresh session with a short handoff (goal, decisions, paths, checks, remaining work); let the user choose. Never reset or compact solely to evade a usage limit.
 - Comments: non-obvious WHY only, one terse line.
 - Known-ceiling shortcut: comment `ponytail: <limit>; <upgrade when>` (language's comment syntax). Never for the keep-intact list.
 
