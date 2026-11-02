@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-labelledby="title desc">
+  <title id="title">Hacker at a laptop</title>
+  <desc id="desc">A hooded figure works at a glowing green laptop in a dark cyberpunk room.</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="48%" r="70%"><stop offset="0" stop-color="#123b34"/><stop offset=".55" stop-color="#091b20"/><stop offset="1" stop-color="#05090f"/></radialGradient>
+    <linearGradient id="hood" x2="1" y2="1"><stop stop-color="#263c3e"/><stop offset="1" stop-color="#0b171c"/></linearGradient>
+    <linearGradient id="screen" x2="0" y2="1"><stop stop-color="#112c2b"/><stop offset="1" stop-color="#071313"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="18" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <circle cx="600" cy="445" r="245" fill="#13e69a" opacity=".08" filter="url(#glow)"/>
+  <g opacity=".28" fill="#56f0b2" font-family="monospace" font-size="18">
+    <text x="75" y="180">01001000 01000001 01000011 01001011</text><text x="870" y="245">ACCESS_GRANTED</text>
+    <text x="80" y="680">$ ./decrypt --silent</text><text x="915" y="735">0x7f3a9c</text>
+    <text x="965" y="390">101101</text><text x="100" y="390">010011</text>
+  </g>
+  <g stroke="#36d99a" stroke-width="2" opacity=".34" fill="none">
+    <path d="M80 255h125v48h72M1120 300h-110v60h-58M88 570h124v-42h64M1110 610h-95v-45h-50"/>
+    <circle cx="277" cy="303" r="4" fill="#36d99a"/><circle cx="951" cy="360" r="4" fill="#36d99a"/>
+  </g>
+  <!-- hood and shoulders -->
+  <path d="M300 805c18-146 89-237 184-279l-17-119c-8-83 49-151 133-162 87-11 154 47 161 128l12 151c88 51 137 142 150 281z" fill="url(#hood)" stroke="#34514d" stroke-width="4"/>
+  <path d="M444 425c-4-85 47-145 130-153 76-8 130 42 135 112l8 103c-41 48-93 68-150 64-58-4-99-29-124-70z" fill="#101c20"/>
+  <path d="M477 458c27-42 62-62 107-62 47 0 85 22 110 62-28 29-64 44-108 44-45 0-81-15-109-44z" fill="#071012"/>
+  <path d="M506 453c22-11 44-17 68-17 25 0 49 6 71 17" fill="none" stroke="#24d993" stroke-width="5" filter="url(#glow)"/>
+  <path d="M515 468h28m69 0h28" stroke="#9affd5" stroke-width="4" stroke-linecap="round"/>
+  <!-- arms -->
+  <path d="M400 616c82 9 134 40 191 92l-49 61c-70-31-131-56-209-65z" fill="#17282a" stroke="#304b46" stroke-width="3"/>
+  <path d="M804 614c-81 11-137 43-190 95l48 61c71-32 136-58 213-69z" fill="#17282a" stroke="#304b46" stroke-width="3"/>
+  <!-- laptop screen -->
+  <path d="M390 488h420l44 282H351z" fill="#091313" stroke="#45e5a6" stroke-width="5"/>
+  <path d="M408 507h385l34 239H376z" fill="url(#screen)"/>
+  <g font-family="monospace" font-size="19" fill="#49f2aa">
+    <text x="435" y="550">&gt; connection secured</text><text x="435" y="582" fill="#8dfbc7">&gt; tracing route...</text>
+    <text x="435" y="614">[■■■■■■■■□□] 82%</text><text x="435" y="646" fill="#a9ffd8">&gt; access granted_</text>
+    <text x="435" y="690" font-size="14" opacity=".65">01010110 01000101 01010010 01001001 01000110 01011001</text>
+  </g>
+  <path d="M326 772h587l-54 45H367z" fill="#1b302f" stroke="#47dba3" stroke-width="4"/>
+  <path d="M494 784h245" stroke="#54e9ad" stroke-width="3" opacity=".7"/>
+  <path d="M573 801h94" stroke="#0a1718" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="610" cy="838" rx="334" ry="24" fill="#25e7a2" opacity=".1" filter="url(#glow)"/>
+</svg>
