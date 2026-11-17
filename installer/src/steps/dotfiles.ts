@@ -9,6 +9,7 @@ const PACKAGES: [string, StowOptions?][] = [
   ['git'],
   ['ghostty'],
   ['tmux'],
+  ['workmux'],
   ['nvim'],
   ['lazygit'],
   ['fastfetch'],
@@ -27,7 +28,7 @@ const clone = (ctx: Ctx, repo: string, dir: string, progress?: (m: string) => vo
 export const dotfiles: Step = {
   id: 'dotfiles',
   title: 'Dotfiles + theme',
-  summary: 'oh-my-zsh, then link zsh, git, ghostty, tmux, nvim, lazygit, fastfetch, pi configs',
+  summary: 'oh-my-zsh, then link zsh, git, ghostty, tmux, workmux, nvim, lazygit, fastfetch, pi configs',
   details: [
     'Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins',
     `Links dotfiles/{${PACKAGES.map(([p]) => p).join(',')}} into $HOME with GNU stow`,
