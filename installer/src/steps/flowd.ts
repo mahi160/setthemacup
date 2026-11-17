@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parseConfig } from '../../../dotfiles/pi/.pi/agent/extensions/lib/flowd/config.ts';
 import { exists, readText, writeFile } from '../lib/fs.ts';
 import * as launchd from '../lib/launchd.ts';
 import type { Ctx, Step } from '../types.ts';
@@ -28,7 +29,29 @@ const backupJob = (ctx: Ctx): launchd.Agent => ({
   log: '/tmp/setthemacup-flowd-backup.log',
 });
 
-const config = (ctx: Ctx) => `${MARKER} from config.json — edit that, not this.
+async function privateJournal(ctx: Ctx, create = false): Promise<{ enabled: boolean; detail: string }> {
+  const path = join(ctx.home, '.config/pi-flowd/config.json');
+  const current = readText(path);
+  if (current === undefined && (!create || !ctx.config.flowd.privateJournalVaultDir)) {
+    return { enabled: false, detail: 'private config missing — set flowd.privateJournalVaultDir in the private overlay and run setup --only flowd' };
+  }
+  try {
+    const value = current === undefined ? {
+      vaultDir: ctx.config.flowd.privateJournalVaultDir,
+      stateDir: join(ctx.home, '.local/state/pi-flowd'),
+      sessionsDir: join(ctx.home, '.pi/agent/sessions'),
+      publishedJournalDir: journal(ctx),
+    } : JSON.parse(current);
+    const validated = await parseConfig(value, {}, ctx.home);
+    await parseConfig(validated, { PI_FLOWD_PUBLISH_DIR: journal(ctx) }, ctx.home);
+    if (current === undefined) writeFile(ctx, path, JSON.stringify(validated, null, 2) + '\n', 0o600);
+    return { enabled: true, detail: current === undefined ? 'private config created' : 'private config validated (kept)' };
+  } catch {
+    return { enabled: false, detail: 'private config invalid — check ~/.config/pi-flowd/config.json and storage isolation; existing file kept' };
+  }
+}
+
+const config = (ctx: Ctx, privateEnabled: boolean) => `${MARKER} from config.json — edit that, not this.
 poll_interval_sec: 3
 focus_block_min: 30
 idle_threshold_sec: 120
@@ -41,7 +64,7 @@ ai_command: "${FLOWD_AI_COMMAND}"
 ai_prompt: "Summarize this coding session in 2 short sentences."
 ai_session_paths:
   pi: ~/.pi/agent/sessions
-`;
+${privateEnabled ? `private_journal_command: ${JSON.stringify([join(ctx.repo, 'bin/pi-flowd'), 'sync'])}\n` : ''}`;
 
 export const flowd: Step = {
   id: 'flowd',
@@ -55,6 +78,9 @@ export const flowd: Step = {
     'Backs the database up daily (`flowd-backup`: sqlite snapshot, gzip, replaces the release asset — no git history growth)',
     `Writes ~/.config/flowd/config.yaml with \`ai_command: ${FLOWD_AI_COMMAND}\``,
     'tmux.conf starts the daemon (`fw start`) whenever tmux starts',
+    'Alt-j opens Today / Resume / Inbox / What now? without an active Pi conversation; Extras links pi-flowd independently of the tracker',
+    'Set flowd.privateJournalVaultDir only in ~/.config/setthemacup/config.json; creates a 0600 ~/.config/pi-flowd/config.json only when absent, never overwrites private edits',
+    'Enables private_journal_command only with validated private config; build/deploy updated fw separately for private scheduling (older releases do not support it)',
   ],
   requires: ['tmux', 'git'],
 
@@ -64,7 +90,10 @@ export const flowd: Step = {
     if (!exists(join(journal(ctx), '.git'))) todo.push('journal');
     if (!readText(configPath(ctx))?.includes(FLOWD_AI_COMMAND)) todo.push('config');
     if (!launchd.isInstalled(ctx, 'flowd-backup')) todo.push('daily backup');
-    if (!todo.length) return { state: 'done', detail: 'installed, backed up daily' };
+    const privateConfig = await privateJournal(ctx);
+    if (!privateConfig.enabled) todo.push(privateConfig.detail);
+    else if (!readText(configPath(ctx))?.includes(`private_journal_command: ${JSON.stringify([join(ctx.repo, 'bin/pi-flowd'), 'sync'])}`)) todo.push('private daemon argv — see docs/pi-flowd.md for hand-edited YAML');
+    if (!todo.length) return { state: 'done', detail: 'configured, backed up daily; private scheduling requires separately updated fw' };
     return { state: todo.length >= 4 ? 'missing' : 'partial', detail: `to do: ${todo.join(', ')}` };
   },
 
@@ -109,14 +138,27 @@ export const flowd: Step = {
       return `13:00 daily → ${journalRepo(ctx) || 'journal repo'} (db-backup release)`;
     });
 
+    let privateEnabled = false;
+    await ctx.task('Private planning config', async () => {
+      const result = await privateJournal(ctx, true);
+      privateEnabled = result.enabled;
+      return result.detail;
+    });
+
     await ctx.task('Config', async () => {
       const current = readText(configPath(ctx));
       if (current !== undefined && !current.startsWith(MARKER)) return 'kept (hand-edited)';
-      return writeFile(ctx, configPath(ctx), config(ctx));
+      return writeFile(ctx, configPath(ctx), config(ctx, privateEnabled));
     });
   },
 
-  nextSteps: (ctx) => [
-    `Start tmux (or run \`fw start\`), then \`fw status\`${ctx.config.flowd.journalRemote ? '' : ' — journal not set: set flowd.journalRemote in config.json and run `setup --only flowd`'}`,
-  ],
+  nextSteps: async (ctx) => {
+    const privateConfig = await privateJournal(ctx);
+    return [
+      `Start tmux (or run \`fw start\`), then \`fw status\`${ctx.config.flowd.journalRemote ? '' : ' — journal not set: set flowd.journalRemote in config.json and run `setup --only flowd`'}`,
+      privateConfig.enabled
+        ? 'Private planning configured: Alt-j or `pi-flowd popup`. Build/deploy fw with private_journal_command support separately; installed older fw does not activate this pipeline. Hand-edited flowd YAML needs the optional argv from docs/pi-flowd.md.'
+        : privateConfig.detail,
+    ];
+  },
 };

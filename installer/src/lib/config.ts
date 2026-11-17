@@ -11,7 +11,7 @@ export type Config = {
   work: { dir: string; gitName: string; gitEmail: string; sshKey: string };
   /** SMB shares to auto-mount: name "smb://host/share" */
   smb: Record<string, string>;
-  flowd: { journalRemote: string; machine: string };
+  flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
 };
@@ -26,7 +26,7 @@ const DEFAULTS: Config = {
   git: { name: '', email: '' },
   work: { dir: '~/Documents/Coding/Work', gitName: '', gitEmail: '', sshKey: 'work_ed25519' },
   smb: {},
-  flowd: { journalRemote: '', machine: 'macbook' },
+  flowd: { journalRemote: '', machine: 'macbook', privateJournalVaultDir: '' },
   features: { flowd: false, vpn: false, pokemon: false, display: false, piNotifyIcon: false, claudeTmux: false },
 };
 
