@@ -1,4 +1,5 @@
 PLAN.md
+.scratch/
 .DS_Store
 node_modules/
 
@@ -61,6 +62,12 @@ private.env
 
 # pi-recap on/off state
 **/.pi/agent/recap.json
+
+# pi-orca main model choices (/orca-model)
+**/.pi/agent/orca.json
+
+# pi-permissions decision log (rm / git push)
+**/.pi/agent/permissions.log
 
 # Installer logs + node deps
 logs/
