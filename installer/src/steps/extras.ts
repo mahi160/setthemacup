@@ -4,6 +4,7 @@ import { BREW } from '../lib/brew.ts';
 import { exists, isSymlinkTo, link, remove } from '../lib/fs.ts';
 import type { Feature } from '../lib/config.ts';
 import * as launchd from '../lib/launchd.ts';
+import * as swift from '../lib/swift.ts';
 import type { Ctx, Step } from '../types.ts';
 import { VPN_GATEWAYS } from './private.ts';
 
@@ -42,6 +43,15 @@ const shares = (ctx: Ctx): Share[] =>
   Object.entries(ctx.config.smb)
     .map(([name, url]) => ({ name, url }))
     .filter((s) => /^[\w.-]+$/.test(s.name) && /^smb:\/\/[\w.@:/-]+$/.test(s.url));
+
+/** Menu bar items: VPN toggle (when vpn-gateways exists) and caffeinate cup */
+const menubar = (ctx: Ctx): launchd.Agent => ({
+  name: 'menubar',
+  program: [swift.binPath(ctx, 'menubar'), ctx.repo],
+  runAtLoad: true,
+  restartOnCrash: true,
+  log: '/tmp/setthemacup-menubar.log',
+});
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
@@ -87,6 +97,7 @@ export const extras: Step = {
     'features.pokemon: downloads a starter Pokemon for the Ghostty background (Alt+Q cycles)',
     'features.piNotifyIcon: builds the pi notification icon',
     'One LaunchAgent per entry in smb (config.json), mounting on login via Finder + Keychain',
+    'Menu bar app (login item): a shield toggles `vpn` (last gateway, else `vpn default`), a cup toggles `caffeinate -s -d`; right-click for gateways and Quit',
     'Weekly LaunchAgents: pi-prune, fnm multishell cleanup, brew/pnpm cache cleanup (replaces crontab)',
     'Daily `setup --sync`: anything you brew install, pnpm add -g or skills add by hand lands in the manifest (category Inbox); removals drop out; you get a notification and commit when ready',
   ],
@@ -98,7 +109,7 @@ export const extras: Step = {
     if (staleHelpers(ctx).length) todo.push('unlink disabled helpers');
     if (ctx.config.features.pokemon && !exists(join(ctx.home, BACKGROUND))) todo.push('background');
     if (ctx.config.features.piNotifyIcon && !exists(join(ctx.home, NOTIFY_ICON))) todo.push('pi icon');
-    for (const job of jobs(ctx)) if (!launchd.isInstalled(ctx, job.name)) todo.push(job.name);
+    for (const job of [...jobs(ctx), menubar(ctx)]) if (!launchd.isInstalled(ctx, job.name)) todo.push(job.name);
     for (const s of shares(ctx)) if (!launchd.isInstalled(ctx, `mount.${slug(s.name)}`)) todo.push(`mount ${s.name}`);
     if (!todo.length) return { state: 'done', detail: 'all set' };
     return { state: unlinked.length === helpers(ctx).length ? 'missing' : 'partial', detail: `to do: ${todo.join(', ')}` };
@@ -127,6 +138,16 @@ export const extras: Step = {
         await ctx.sh.run(join(ctx.repo, 'bin/pi-notify-icon'));
       });
     }
+
+    await ctx.task('Menu bar (VPN, caffeinate)', async () => {
+      const compiled = await swift.compile(ctx, 'menubar');
+      const reloaded = await launchd.install(ctx, menubar(ctx));
+      // A new binary under an unchanged plist: restart the running copy
+      if (compiled && !reloaded) {
+        await ctx.sh.run('launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? 501}/${launchd.LABEL_PREFIX}.menubar`]);
+      }
+      return compiled || reloaded ? 'updated' : 'up to date';
+    });
 
     await ctx.task('SMB auto-mount', async () => {
       const list = shares(ctx);

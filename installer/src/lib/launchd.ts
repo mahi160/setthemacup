@@ -9,6 +9,8 @@ export interface Agent {
   name: string;
   program: string[];
   runAtLoad?: boolean;
+  /** Restart after a crash; a clean exit (e.g. Quit) stays down */
+  restartOnCrash?: boolean;
   /** Weekly schedule; launchd runs missed jobs after the Mac wakes */
   weekly?: { weekday: number; hour: number; minute?: number };
   /** Daily schedule */
@@ -32,6 +34,7 @@ export function plist(agent: Agent): string {
     '  </array>',
   ];
   if (agent.runAtLoad) lines.push('  <key>RunAtLoad</key><true/>');
+  if (agent.restartOnCrash) lines.push('  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>');
   if (agent.weekly) {
     const { weekday, hour, minute = 0 } = agent.weekly;
     lines.push(
