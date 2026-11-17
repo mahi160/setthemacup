@@ -29,3 +29,6 @@ for _p in "$HOME/.local/share/fnm" "$PNPM_HOME/bin" "$HOME/.local/bin"; do
 done
 unset _p
 . "$HOME/.cargo/env"
+
+# Vite+ bin (https://viteplus.dev)
+. "/Users/mahi/.config/vite-plus/env"

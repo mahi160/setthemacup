@@ -29,7 +29,7 @@ setopt hist_ignore_all_dups hist_reduce_blanks
 alias v="nvim"
 alias lg="lazygit"
 alias ld="lazydocker"
-alias zc='dev --dir "$SETTHEMACUP" --name 2-config'
+alias zc='dev --dir "$SETTHEMACUP" --name config'
 alias zs="omz reload"
 
 # --local scope: only affects the current repo, never bleeds across projects
@@ -86,3 +86,6 @@ fi
 # ─── Environment ──────────────────────────────────────────────────────────────
 # pi — extended Anthropic prompt cache (1h instead of 5min)
 export PI_CACHE_RETENTION=long
+
+# Vite+ bin (https://viteplus.dev)
+. "/Users/mahi/.config/vite-plus/env"
