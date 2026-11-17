@@ -9,6 +9,7 @@
     {"name":"ripgrep","category":"Editor","desc":"Fast grep, used by LazyVim pickers"},
     {"name":"fd","category":"Editor","desc":"Fast find, used by LazyVim pickers"},
     {"name":"tmux","category":"Terminal","desc":"Terminal multiplexer (no plugins)"},
+    {"name":"raine/workmux/workmux","category":"Terminal","desc":"Git worktrees with tmux sessions (`dev --worktree`)"},
     {"name":"fzf","category":"Terminal","desc":"Fuzzy finder — Ctrl-R history, Ctrl-T files"},
     {"name":"stow","category":"Terminal","desc":"Links dotfiles into $HOME"},
     {"name":"fastfetch","category":"Terminal","desc":"System info"},
@@ -22,12 +23,12 @@
     {"name":"mpv","category":"Inbox","desc":"Media player based on MPlayer and mplayer2"},
     {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"},
     {"name":"kind","category":"Inbox","desc":"Run local Kubernetes cluster in Docker"},
-    {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"}
+    {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"},
+    {"name":"actionlint","category":"Inbox","desc":"Static checker for GitHub Actions workflow files"}
   ],
   "casks": [
     {"name":"ghostty","category":"Terminal","desc":"Terminal"},
     {"name":"brave-browser","category":"Browser","desc":"Browser"},
-    {"name":"abue-ammar/tinycast/tinycast","category":"Productivity","desc":"Launcher — clipboard history, window management, snippets"},
     {"name":"obsidian","category":"Productivity","desc":"Notes"},
     {"name":"alt-tab","category":"Productivity","desc":"Windows-style app switcher with previews"},
     {"name":"shottr","category":"Productivity","desc":"Screenshots with annotation and OCR"},
@@ -46,6 +47,9 @@
     {"name":"font-cascadia-code-nf","category":"Fonts","desc":"Cascadia Code Nerd Font"},
     {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"},
     {"name":"android-platform-tools","category":"Inbox","desc":"Android SDK component"},
-    {"name":"android-commandlinetools","category":"Inbox","desc":"Command-line tools for building and debugging Android apps"}
+    {"name":"android-commandlinetools","category":"Inbox","desc":"Command-line tools for building and debugging Android apps"},
+    {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
+    {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
+    {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"}
   ]
 }
