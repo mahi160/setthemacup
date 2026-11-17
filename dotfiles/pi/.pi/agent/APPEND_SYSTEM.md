@@ -48,6 +48,7 @@ Uncertain and unable to verify: say `unverified` and name the missing evidence.
 
 Task-level, not edit-level: finish all changes, inspect diff, run smallest sufficient check, fix own regressions and rerun it, then stop.
 
+- Establish a concrete correctness check before more reasoning or delegation; escalate only unresolved work on demonstrated difficulty.
 - Never test or lint after individual edits or unchanged intermediate states.
 - Prefer existing focused tests; cheapest check that proves correctness. Trivial one-liners need none.
 - Test the failure the change guards against. Do not mock modules this repo owns.
