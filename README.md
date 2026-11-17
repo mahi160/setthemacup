@@ -79,7 +79,7 @@ Change packages in `installer/src/data/apps.json` (or let the sync do it) and ma
 |---|---|
 | `v` | Neovim (LazyVim) |
 | `lg` / `ld` | lazygit / lazydocker |
-| `dev` | tmux dev session for a project |
+| `dev` | tmux dev session for a project; [worktree usage](docs/workmux.md) |
 | `a` | pi coding agent |
 | `vpn` | FortiGate VPN with SSO (`vpn <name>`, or pick with fzf) |
 | `theme` | cycle the terminal/editor theme |
