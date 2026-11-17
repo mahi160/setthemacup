@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # ─── Usage ────────────────────────────────────────────────────────────────────
 # dev [options]
@@ -6,8 +7,10 @@
 #   --cmd  <cmd>    dev server command    (default: auto-detect from lockfile)
 #   --name <name>   tmux session name     (default: basename of dir)
 #   --window <cmd>  extra window + cmd    (repeatable)
-#   --worktree <branch>        create/reuse a git worktree for <branch> and open a session for it
-#   --remove-worktree <branch> kill its session + remove the worktree
+#   --worktree <branch>        create/reuse a workmux session for <branch>
+#   --remove-worktree <branch> remove the worktree, keeping its branch
+#   --run-server               run the detected dev script only (internal helper)
+#   --run-tests                run test:ui if defined (internal helper)
 #
 # Examples:
 #   dev
@@ -24,111 +27,139 @@ DEV_CMD=""
 EXTRA_WINDOWS=()
 WORKTREE_BRANCH=""
 RM_WORKTREE_BRANCH=""
+HELPER=""
+HAS_OPTIONS=false
+HAS_CMD=false
+HAS_WINDOWS=false
 
 # ─── Parse flags ──────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --dir)    WORK_DIR="$2";          shift 2 ;;
-    --cmd)    DEV_CMD="$2";           shift 2 ;;
-    --name)   SESSION_NAME="$2";      shift 2 ;;
-    --window) EXTRA_WINDOWS+=("$2");  shift 2 ;;
-    --worktree)        WORKTREE_BRANCH="$2";    shift 2 ;;
-    --remove-worktree) RM_WORKTREE_BRANCH="$2"; shift 2 ;;
+    --dir|--cmd|--name|--window|--worktree|--remove-worktree)
+      if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+        echo "Error: $1 requires a value." >&2
+        exit 1
+      fi
+      HAS_OPTIONS=true
+      case "$1" in
+        --dir) WORK_DIR="$2" ;;
+        --cmd) DEV_CMD="$2"; HAS_CMD=true ;;
+        --name) SESSION_NAME="$2" ;;
+        --window) EXTRA_WINDOWS+=("$2"); HAS_WINDOWS=true ;;
+        --worktree) WORKTREE_BRANCH="$2" ;;
+        --remove-worktree) RM_WORKTREE_BRANCH="$2" ;;
+      esac
+      shift 2
+      ;;
+    --run-server|--run-tests)
+      if [[ -n "$HELPER" ]]; then
+        echo "Error: helper modes cannot be combined." >&2
+        exit 1
+      fi
+      HELPER="$1"
+      shift
+      ;;
     *)
-      echo "Unknown flag: $1"
-      echo "Usage: dev [--dir <path>] [--cmd <cmd>] [--name <name>] [--window <cmd>]..."
+      echo "Unknown flag: $1" >&2
+      echo "Usage: dev [--dir <path>] [--cmd <cmd>] [--name <name>] [--window <cmd>]..." >&2
       exit 1
       ;;
   esac
 done
 
+if [[ -n "$HELPER" && "$HAS_OPTIONS" == true ]]; then
+  echo "Error: helper modes cannot be combined with other options." >&2
+  exit 1
+fi
+if [[ -n "$WORKTREE_BRANCH" && -n "$RM_WORKTREE_BRANCH" ]]; then
+  echo "Error: --worktree and --remove-worktree cannot be combined." >&2
+  exit 1
+fi
+if [[ -n "$WORKTREE_BRANCH$RM_WORKTREE_BRANCH" ]]; then
+  if [[ "$HAS_CMD" == true || "$HAS_WINDOWS" == true ]]; then
+    echo "Error: worktree mode does not accept --cmd or --window; use project workmux config overrides." >&2
+    exit 1
+  fi
+  if [[ -n "$RM_WORKTREE_BRANCH" && -n "$SESSION_NAME" ]]; then
+    echo "Error: --name is only supported when creating a worktree." >&2
+    exit 1
+  fi
+fi
+
 # ─── Resolve ──────────────────────────────────────────────────────────────────
 WORK_DIR="$(cd "$WORK_DIR" 2>/dev/null && pwd)" || {
-  echo "Error: directory '$WORK_DIR' not found."
+  echo "Error: directory '$WORK_DIR' not found." >&2
   exit 1
 }
 
 # ─── Worktrees ────────────────────────────────────────────────────────────────
-# ponytail: git worktree + tmux already do this, no need for an extra tool
-if [[ -n "$RM_WORKTREE_BRANCH" ]]; then
-  repo_root="$(git -C "$WORK_DIR" rev-parse --show-toplevel 2>/dev/null)" || { echo "Error: not a git repo."; exit 1; }
-  repo_name="$(basename "$repo_root")"
-  slug="${RM_WORKTREE_BRANCH//\//-}"
-  wt_path="$HOME/.worktrees/$repo_name/$slug"
-  sess="${repo_name}-${slug}"
-  tmux kill-session -t "$sess" 2>/dev/null
-  git -C "$repo_root" worktree remove "$wt_path" --force 2>/dev/null || rm -rf "$wt_path"
-  echo "Removed worktree '$RM_WORKTREE_BRANCH' (session: $sess)"
-  exit 0
-fi
-
-if [[ -n "$WORKTREE_BRANCH" ]]; then
-  repo_root="$(git -C "$WORK_DIR" rev-parse --show-toplevel 2>/dev/null)" || { echo "Error: not a git repo."; exit 1; }
-  repo_name="$(basename "$repo_root")"
-  slug="${WORKTREE_BRANCH//\//-}"
-  wt_path="$HOME/.worktrees/$repo_name/$slug"
-  if [[ ! -d "$wt_path" ]]; then
-    mkdir -p "$(dirname "$wt_path")"
-    if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$WORKTREE_BRANCH"; then
-      git -C "$repo_root" worktree add "$wt_path" "$WORKTREE_BRANCH" || exit 1
-    else
-      git -C "$repo_root" worktree add -b "$WORKTREE_BRANCH" "$wt_path" || exit 1
-    fi
-
-    # untracked files git won't copy: env + deps
-    cp "$repo_root"/.env* "$wt_path"/ 2>/dev/null
-    if [[ -f "$wt_path/package.json" ]]; then
-      echo "Installing deps in $wt_path ..."
-      if   [[ -f "$wt_path/bun.lock" ]];          then (cd "$wt_path" && bun install)
-      elif [[ -f "$wt_path/pnpm-lock.yaml" ]];    then (cd "$wt_path" && pnpm install)
-      elif [[ -f "$wt_path/package-lock.json" ]]; then (cd "$wt_path" && npm install)
-      fi
-    fi
+if [[ -n "$WORKTREE_BRANCH$RM_WORKTREE_BRANCH" ]]; then
+  if ! command -v workmux >/dev/null 2>&1; then
+    echo "Error: workmux is required; install raine/workmux/workmux with Homebrew." >&2
+    exit 1
   fi
-  WORK_DIR="$wt_path"
-  [[ -z "$SESSION_NAME" ]] && SESSION_NAME="${repo_name}-${slug}"
+  cd "$WORK_DIR"
+  if [[ -n "$RM_WORKTREE_BRANCH" ]]; then
+    exec workmux remove --keep-branch "${RM_WORKTREE_BRANCH//\//-}"
+  fi
+  if [[ -n "$SESSION_NAME" ]]; then
+    exec workmux add --open-if-exists --mode session --target-name "$SESSION_NAME" "$WORKTREE_BRANCH"
+  fi
+  exec workmux add --open-if-exists --mode session "$WORKTREE_BRANCH"
 fi
 
-[[ -z "$SESSION_NAME" ]] && SESSION_NAME="$(basename "$WORK_DIR")"
+if [[ -z "$SESSION_NAME" ]]; then SESSION_NAME="$(basename "$WORK_DIR")"; fi
 # '.' and ':' are target separators in tmux, so `-t .setup:dev` can't resolve
 SESSION_NAME="${SESSION_NAME//[.:]/_}"
 
-# no package.json → no default: `pnpm dev` would fall through to this script and spawn a nested session
-if [[ -z "$DEV_CMD" && -f "$WORK_DIR/package.json" ]]; then
-  if   [[ -f "$WORK_DIR/bun.lock" ]];        then DEV_CMD="bun dev"
-  elif [[ -f "$WORK_DIR/pnpm-lock.yaml" ]];  then DEV_CMD="pnpm dev"
-  elif [[ -f "$WORK_DIR/package-lock.json" ]]; then DEV_CMD="npm run dev"
-  else DEV_CMD="pnpm dev"
-  fi
+cd "$WORK_DIR"
+MANAGER=pnpm
+if [[ -f bun.lock || -f bun.lockb ]]; then MANAGER=bun
+elif [[ -f pnpm-lock.yaml ]]; then MANAGER=pnpm
+elif [[ -f package-lock.json ]]; then MANAGER=npm
 fi
 
-# ─── Attach if session exists ─────────────────────────────────────────────────
-if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
-  tmux attach-session -t "$SESSION_NAME"
+has_script() {
+  [[ -f package.json ]] && node -e '
+    const fs = require("node:fs");
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    const script = pkg.scripts?.[process.argv[1]];
+    process.exit(typeof script === "string" && script.trim() ? 0 : 1);
+  ' "$1"
+}
+
+TEST_CMD=""
+if [[ -z "$DEV_CMD" ]] && has_script dev; then DEV_CMD="$MANAGER run dev"; fi
+if has_script test:ui; then TEST_CMD="$MANAGER run test:ui"; fi
+if [[ -n "$HELPER" ]]; then
+  if [[ "$HELPER" == --run-server && -n "$DEV_CMD" ]]; then exec "$MANAGER" run dev; fi
+  if [[ "$HELPER" == --run-tests && -n "$TEST_CMD" ]]; then exec "$MANAGER" run test:ui; fi
   exit 0
 fi
 
-# ─── Build session ────────────────────────────────────────────────────────────
-cd "$WORK_DIR" || exit 1
+ATTACH=attach-session
+if [[ -n "${TMUX:-}" ]]; then ATTACH=switch-client; fi
 
+# ─── Attach if session exists ─────────────────────────────────────────────────
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
+  exec tmux "$ATTACH" -t "$SESSION_NAME"
+fi
+
+# ─── Build session ────────────────────────────────────────────────────────────
 # Window 1: editor
 tmux new-session -d -s "$SESSION_NAME" -n editor
 tmux send-keys -t "$SESSION_NAME":editor 'v .' C-m
 
 # Window 2: dev
 # Layout: left 80% = pi agent | right 20% top = dev server, bottom = shell/test
-TEST_CMD=""
-# Projects with a UI test script get it in the bottom-right pane
-grep -q '"test:ui"' package.json 2>/dev/null && DEV_CMD="pnpm dev" && TEST_CMD="pnpm test:ui"
-
 tmux new-window -t "$SESSION_NAME" -n dev
 tmux send-keys -t "$SESSION_NAME":dev 'a -c' C-m
 sleep 0.1
 tmux split-window -h -l 20% -t "$SESSION_NAME":dev
-[[ -n "$DEV_CMD" ]] && tmux send-keys -t "$SESSION_NAME":dev.2 "$DEV_CMD" C-m
+if [[ -n "$DEV_CMD" ]]; then tmux send-keys -t "$SESSION_NAME":dev.2 "$DEV_CMD" C-m; fi
 sleep 0.1
 tmux split-window -v -t "$SESSION_NAME":dev.2
-[[ -n "$TEST_CMD" ]] && tmux send-keys -t "$SESSION_NAME":dev.3 "$TEST_CMD" C-m
+if [[ -n "$TEST_CMD" ]]; then tmux send-keys -t "$SESSION_NAME":dev.3 "$TEST_CMD" C-m; fi
 tmux select-pane -t "$SESSION_NAME":dev.3
 
 # Window 3: git
@@ -137,14 +168,14 @@ tmux send-keys -t "$SESSION_NAME":git 'lazygit' C-m
 
 # Extra windows
 idx=1
-for cmd in "${EXTRA_WINDOWS[@]}"; do
+for cmd in ${EXTRA_WINDOWS[@]+"${EXTRA_WINDOWS[@]}"}; do
   win_name="$(echo "$cmd" | awk '{print $NF}' | tr -d ':./')"
-  [[ -z "$win_name" ]] && win_name="extra-$idx"
+  if [[ -z "$win_name" ]]; then win_name="extra-$idx"; fi
   tmux new-window -t "$SESSION_NAME" -n "$win_name"
   tmux send-keys -t "$SESSION_NAME":"$win_name" "$cmd" C-m
-  ((idx++))
+  idx=$((idx + 1))
 done
 
 # ─── Focus & attach ───────────────────────────────────────────────────────────
 tmux select-window -t "$SESSION_NAME":editor
-tmux attach-session -t "$SESSION_NAME"
+exec tmux "$ATTACH" -t "$SESSION_NAME"
