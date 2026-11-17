@@ -38,6 +38,41 @@ export const ORCA_MAIN_MODELS = new Map<string, { provider: string; id: string; 
 	["anthropic", { provider: "anthropic", id: "claude-opus-5-5", label: "Claude" }],
 ]);
 
+const VERSION = /^\d+(\.\d+)*$/;
+
+/** The non-numeric id tokens, e.g. gpt-6.1-sol -> gpt-sol; identifies a model line across versions. */
+export function orcaVariant(id: string): string {
+	return id.split("-").filter((token) => !VERSION.test(token)).join("-");
+}
+
+function idVersion(id: string): number[] {
+	return id.split("-").filter((token) => VERSION.test(token)).flatMap((token) => token.split(".").map(Number));
+}
+
+function compareVersions(a: number[], b: number[]): number {
+	for (let i = 0; i < Math.max(a.length, b.length); i++) {
+		const diff = (a[i] ?? 0) - (b[i] ?? 0);
+		if (diff) return diff;
+	}
+	return 0;
+}
+
+/** Newest-version orca-provider models whose id tokens contain every query token (an exact id wins); dated snapshots are skipped. */
+export function latestOrcaModels<M extends { provider: string; id: string }>(models: M[], query: string): M[] {
+	const pool = models.filter((m) => ORCA_MAIN_MODELS.has(m.provider) && !m.id.split("-").some((token) => /^\d{8}$/.test(token)));
+	const wanted = query.trim().toLowerCase();
+	const exact = pool.find((m) => m.id.toLowerCase() === wanted);
+	if (exact) return [exact];
+	const tokens = wanted.split(/[\s-]+/).filter(Boolean);
+	const matches = pool.filter((m) => {
+		const idTokens = m.id.toLowerCase().split("-");
+		return tokens.every((token) => idTokens.includes(token));
+	});
+	let best: number[] = [];
+	for (const m of matches) if (compareVersions(idVersion(m.id), best) > 0) best = idVersion(m.id);
+	return matches.filter((m) => compareVersions(idVersion(m.id), best) === 0);
+}
+
 /** New sessions start on Claude unless its 5h or 7d quota is used up and Codex still has quota. */
 export function defaultOrcaProvider(readings: Partial<Record<QuotaProvider, QuotaSnapshot>>, now = Date.now()): QuotaProvider {
 	const out = (provider: QuotaProvider) => quotaExhausted(readings[provider], "5h", now) || quotaExhausted(readings[provider], "7d", now);

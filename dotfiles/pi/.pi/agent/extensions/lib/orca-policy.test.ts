@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { CHILD_MODELS_ENV, type ChildModels } from "./child-models.ts";
-import { defaultOrcaProvider, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "./orca-policy.ts";
+import { defaultOrcaProvider, latestOrcaModels, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, orcaVariant, resolveOrcaModel } from "./orca-policy.ts";
 import { MAX_AGE_MS } from "./subscription-usage.mts";
 
 type Ctx = Parameters<typeof resolveOrcaModel>[0];
@@ -131,4 +131,35 @@ test("new orca sessions prefer Claude until a Claude window is used up and Codex
 	assert.equal(defaultOrcaProvider({ anthropic: used("7d"), "openai-codex": used("5h") }, now), "anthropic");
 	// Expired readings say nothing about the quota.
 	assert.equal(defaultOrcaProvider({ anthropic: used("7d", now - MAX_AGE_MS) }, now), "anthropic");
+});
+
+const ids = {
+	anthropic: "claude-fable-5 claude-fable-5-1 claude-fable-5-2 claude-haiku-4-5 claude-haiku-4-5-20251001 claude-haiku-5-5 claude-opus-4-5 claude-opus-4-5-20251101 claude-opus-4-6 claude-opus-4-7 claude-opus-4-8 claude-opus-5 claude-opus-5-5 claude-sonnet-4-5 claude-sonnet-4-5-20250929 claude-sonnet-4-6 claude-sonnet-5 claude-sonnet-5-5",
+	"openai-codex": "gpt-5.6-luna gpt-5.6-sol gpt-5.6-terra gpt-6-astra gpt-6-luna gpt-6-sol gpt-6.1-sol gpt-6.1-terra",
+	openai: "gpt-9-sol",
+};
+const registry = Object.entries(ids).flatMap(([provider, list]) => list.split(" ").map((id) => ({ provider, id })));
+const latest = (query: string) => latestOrcaModels(registry, query).map((m) => m.id);
+
+test("latestOrcaModels picks the newest version of a family", () => {
+	assert.deepEqual(latest("opus"), ["claude-opus-5-5"]);
+	assert.deepEqual(latest("fable"), ["claude-fable-5-2"]);
+	assert.deepEqual(latest("sonnet"), ["claude-sonnet-5-5"]);
+	assert.deepEqual(latest("opus 4"), ["claude-opus-4-8"]);
+	assert.deepEqual(latest("gpt"), ["gpt-6.1-sol", "gpt-6.1-terra"]);
+	assert.deepEqual(latest("sol"), ["gpt-6.1-sol"]);
+	assert.deepEqual(latest("luna"), ["gpt-6-luna"]);
+	assert.deepEqual(latest("claude-opus-4-6"), ["claude-opus-4-6"]);
+	assert.deepEqual(latest("haiku-4"), ["claude-haiku-4-5"]);
+	assert.deepEqual(latest("nope"), []);
+});
+
+test("latestOrcaModels ignores providers orca does not use", () => {
+	assert.ok(latestOrcaModels(registry, "gpt").every((m) => m.provider === "openai-codex"));
+});
+
+test("orcaVariant drops version tokens", () => {
+	assert.equal(orcaVariant("gpt-6.1-sol"), "gpt-sol");
+	assert.equal(orcaVariant("claude-opus-5-5"), "claude-opus");
+	assert.equal(orcaVariant("claude-fable-5"), "claude-fable");
 });

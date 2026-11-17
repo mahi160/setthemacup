@@ -4,7 +4,8 @@
  * level, plus a fixed tool set (no router model in between, see docs/adr/0007).
  *
  * On by default. `/orca` toggles the `delegate` tool (and the prompt guidelines that come with it).
- * While on, the main session is pinned to orca's main model for one subscription (ORCA_MAIN_MODELS);
+ * While on, the main session is pinned to orca's main model for one subscription (ORCA_MAIN_MODELS,
+ * overridable per subscription with `/orca-model <family>`, saved in orca.json);
  * New sessions start on Claude, or Codex when Claude's quota is used up; resumed sessions keep their provider.
  * Ctrl+L switches between Claude orca and Codex orca. Other model changes require turning orca off;
  * with orca off, Ctrl+L cycles the scoped models as the built-in binding did.
@@ -12,15 +13,35 @@
  */
 
 import { StringEnum } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Type } from "typebox";
 import { type AskAnswer, type AskRequest, CHILD_ENV, runChildPi, showAskDialog } from "../lib/child-pi.ts";
 import { modelName } from "../lib/child-models.ts";
-import { defaultOrcaProvider, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, resolveOrcaModel } from "../lib/orca-policy.ts";
+import { defaultOrcaProvider, latestOrcaModels, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, orcaVariant, resolveOrcaModel } from "../lib/orca-policy.ts";
 import { QUOTA_PROVIDERS, type QuotaProvider, type QuotaSnapshot, SubscriptionUsage } from "../lib/subscription-usage.mts";
 
 const TOOL = "delegate";
 const MAX_OUTPUT_CHARS = 20_000;
+const MODELS_FILE = join(getAgentDir(), "orca.json");
+
+/** ORCA_MAIN_MODELS with the model ids chosen by /orca-model (orca.json) applied. */
+function loadMainModels(): Map<string, { provider: string; id: string; label: string }> {
+	const models = new Map([...ORCA_MAIN_MODELS].map(([provider, main]) => [provider, { ...main }]));
+	try {
+		const saved: unknown = JSON.parse(readFileSync(MODELS_FILE, "utf8"));
+		if (typeof saved === "object" && saved !== null) {
+			for (const [provider, id] of Object.entries(saved)) {
+				const main = models.get(provider);
+				if (main && typeof id === "string" && id) main.id = id;
+			}
+		}
+	} catch {
+		// no overrides yet
+	}
+	return models;
+}
 
 interface Role {
 	tools?: string; // omit for full tool access
@@ -45,7 +66,7 @@ For each failure: check or test name, file:line, and the shortest decisive error
 		prompt: `Implement exactly the change the task specifies. Read a file before editing it. Follow the existing repo style.
 Add no scope, refactors, or comments the task does not ask for. Do not commit.
 Run checks only when assigned by the task; the caller owns final verification.
-When done, report the changed files with one line per change, and anything you could not do and why.`,
+When done, report changed files with one line per change, evidence for the completion criterion, checks actually run or explicitly not run, and blockers.`,
 	},
 	reviewer: {
 		tools: "read,grep,find,ls,bash",
@@ -82,13 +103,14 @@ export default function (pi: ExtensionAPI) {
 	const coderQueue = makeQueue();
 	const askQueue = makeQueue();
 	const isOn = () => pi.getActiveTools().includes(TOOL);
+	const mainModels = loadMainModels();
 	let pinning = false;
 	// Subscription orca is pinned to; set on session start, changed only by Ctrl+L.
 	let orcaProvider = nextOrcaProvider(undefined);
 
 	/** Switch to orca's main model for `orcaProvider`; returns false when already on it or it is unavailable. */
 	async function pinMainModel(ctx: ExtensionContext): Promise<boolean> {
-		const main = ORCA_MAIN_MODELS.get(orcaProvider);
+		const main = mainModels.get(orcaProvider);
 		const model = main && ctx.modelRegistry.find(main.provider, main.id);
 		if (!main || !model) {
 			ctx.ui.notify(`orca: main model for ${orcaProvider} not found; model is not pinned`, "warning");
@@ -114,7 +136,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		const start = ++starts;
 		// Keep a resumed session's subscription.
-		if (hasMessages(ctx) && ctx.model && ORCA_MAIN_MODELS.has(ctx.model.provider)) {
+		if (hasMessages(ctx) && ctx.model && mainModels.has(ctx.model.provider)) {
 			orcaProvider = ctx.model.provider;
 			if (isOn()) await pinMainModel(ctx);
 			return;
@@ -132,14 +154,14 @@ export default function (pi: ExtensionAPI) {
 			// Skip if the session changed, the user switched or turned orca off, or the conversation started.
 			if (start !== starts || preferred === orcaProvider || orcaProvider !== "anthropic" || !isOn() || hasMessages(ctx)) return;
 			orcaProvider = preferred;
-			if (await pinMainModel(ctx)) ctx.ui.notify(`orca: Claude quota is used up; using ${ORCA_MAIN_MODELS.get(preferred)?.label}`, "info");
+			if (await pinMainModel(ctx)) ctx.ui.notify(`orca: Claude quota is used up; using ${mainModels.get(preferred)?.label}`, "info");
 		})().catch((error) => ctx.ui.notify(`orca: quota check failed: ${error instanceof Error ? error.message : String(error)}`, "warning"));
 	});
 
 	pi.on("model_select", async (_event, ctx) => {
 		if (pinning || !isOn()) return;
 		if (await pinMainModel(ctx)) {
-			ctx.ui.notify("orca is on: use Ctrl+L to switch Claude/Codex orca, or /orca to turn it off before changing models.", "warning");
+			ctx.ui.notify("orca is on: use Ctrl+L to switch Claude/Codex orca, /orca-model to change the model, or /orca to turn it off before changing models.", "warning");
 		}
 	});
 
@@ -153,7 +175,7 @@ export default function (pi: ExtensionAPI) {
 					orcaProvider = previous;
 					return;
 				}
-				ctx.ui.notify(`orca: ${ORCA_MAIN_MODELS.get(orcaProvider)?.label}`, "info");
+				ctx.ui.notify(`orca: ${mainModels.get(orcaProvider)?.label}`, "info");
 				return;
 			}
 			const scoped = ctx.getScopedModels();
@@ -176,16 +198,16 @@ export default function (pi: ExtensionAPI) {
 			"Delegate substantial, bounded work to a separate pi process. Adds worker context and reporting overhead; handle small tasks directly. Returns the worker's final report.",
 		promptSnippet: "delegate: substantial bounded work for a scout, tester, coder, or reviewer",
 		promptGuidelines: [
-			"You are the planner: keep design, decisions, and the reading needed to decide in this session, and hand implementation to workers. Make only small local edits yourself; delegate other work when explicitly requested or when it is substantial and bounded enough to justify a fresh worker context and report.",
+			"Keep design, judgment, and tightly coupled implementation in this session. Delegate on explicit request or for substantial, bounded tasks when isolation, parallelism, or reduced context outweigh coordination overhead.",
 			"Use scout for substantial exploration with a specific question. Reuse its findings; inspect edit targets and verify critical claims rather than repeating the same investigation.",
 			"Run focused checks directly with bounded output. Use tester for a substantial check batch; it reports commands, outcomes, and decisive failures.",
-			"Once the plan is settled, use coder for any implementation beyond a small local edit (roughly a few lines in one file). Keep design decisions here.",
-			"Give each worker one goal, relevant paths, constraints, existing findings, and a completion criterion. Assign any checks explicitly; send task-scoped context, not the full conversation.",
+			"Use coder for well-specified, independently checkable changes, not merely based on line count. Keep design decisions here.",
+			"Give each worker one goal, relevant paths, constraints, existing findings, a completion criterion, and a concrete correctness check with an explicit verification owner. Assign checks explicitly; the caller owns final verification. Send task-scoped context, not the full conversation.",
 			"Request concise evidence, not full files or logs. Launch another worker only for a distinct question or missing evidence, not to restate the same task.",
-			"Verify once after all changes are done, never per edit or per worker. After fixing a failure, rerun only the failed checks.",
+			"Verify once after all changes are done, never per edit or per worker; reuse assigned check evidence rather than duplicating final checks. After fixing a failure, rerun only the failed checks.",
 			"Never call reviewer on your own. Run it only when the user asks. When all requested work is done and the change is non-trivial, end with one line suggesting a review.",
 			"Check coders' work with one `git diff` once all coders are done; never trust a summary alone.",
-			"If a worker fails the same task twice, do it yourself.",
+			"When a worker fails, diagnose missing context, environment, or capability first. Retry only after correcting the identified cause. Demonstrated capability failure returns the task to you, not another identical cheap attempt; take over after at most two failed attempts.",
 			"Independent scout, tester, and reviewer calls can run in parallel. Coder calls run one at a time.",
 		],
 		parameters: DelegateParams,
@@ -227,6 +249,52 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
+	pi.registerCommand("orca-model", {
+		description: "Set orca's main model to the newest of a family, e.g. opus, fable, sonnet, gpt, sol",
+		handler: async (args, ctx) => {
+			const query = args.trim();
+			if (!query) {
+				const current = [...mainModels.values()].map((m) => `${m.label}: ${m.provider}/${m.id}`).join(", ");
+				ctx.ui.notify(current, "info");
+				return;
+			}
+			let candidates = latestOrcaModels(ctx.modelRegistry.getAvailable(), query);
+			if (!candidates.length) {
+				ctx.ui.notify(`orca: no model matches "${query}"`, "warning");
+				return;
+			}
+			if (candidates.length > 1) {
+				const sameLine = candidates.filter((m) => {
+					const current = mainModels.get(m.provider);
+					return current && orcaVariant(m.id) === orcaVariant(current.id);
+				});
+				if (sameLine.length) candidates = sameLine;
+			}
+			let chosen = candidates[0];
+			if (candidates.length > 1) {
+				const names = candidates.map(modelName);
+				if (!ctx.hasUI) {
+					ctx.ui.notify(`orca: "${query}" is ambiguous: ${names.join(", ")}`, "warning");
+					return;
+				}
+				const picked = await ctx.ui.select("orca main model", names);
+				if (picked === undefined) return;
+				chosen = candidates[names.indexOf(picked)];
+			}
+			const main = mainModels.get(chosen.provider);
+			if (!main) return;
+			main.id = chosen.id;
+			const overrides: Record<string, string> = {};
+			for (const [provider, m] of mainModels) {
+				if (m.id !== ORCA_MAIN_MODELS.get(provider)?.id) overrides[provider] = m.id;
+			}
+			writeFileSync(MODELS_FILE, `${JSON.stringify(overrides, null, "\t")}\n`);
+			orcaProvider = chosen.provider;
+			if (isOn()) await pinMainModel(ctx);
+			ctx.ui.notify(`orca: ${main.label} main → ${main.provider}/${main.id}${isOn() ? "" : " (applies when orca is on)"}`, "info");
+		},
+	});
+
 	pi.registerCommand("orca", {
 		description: "Toggle orca delegation (the delegate tool)",
 		handler: async (_args, ctx) => {
@@ -234,10 +302,10 @@ export default function (pi: ExtensionAPI) {
 			const on = active.includes(TOOL);
 			pi.setActiveTools(on ? active.filter((t) => t !== TOOL) : [...active, TOOL]);
 			if (!on) {
-				if (ctx.model && ORCA_MAIN_MODELS.has(ctx.model.provider)) orcaProvider = ctx.model.provider;
+				if (ctx.model && mainModels.has(ctx.model.provider)) orcaProvider = ctx.model.provider;
 				await pinMainModel(ctx);
 			}
-			ctx.ui.notify(on ? "orca off: model changes allowed" : `orca on: ${ORCA_MAIN_MODELS.get(orcaProvider)?.label} orca`, "info");
+			ctx.ui.notify(on ? "orca off: model changes allowed" : `orca on: ${mainModels.get(orcaProvider)?.label} orca`, "info");
 		},
 	});
 }
