@@ -51,6 +51,19 @@ function rewriteSystemField<T>(system: T): T {
 	}) as T;
 }
 
+/** Mid-conversation prompt-section updates arrive as role "system" messages in messages[]. */
+function rewriteSystemMessages(messages: unknown[]): unknown[] {
+	let changed = false;
+	const next = messages.map((msg) => {
+		if (!isPlainObject(msg) || msg.role !== "system") return msg;
+		const content = rewriteSystemField(msg.content);
+		if (content === msg.content) return msg;
+		changed = true;
+		return { ...msg, content };
+	});
+	return changed ? next : messages;
+}
+
 // ============================================================================
 // Tool renaming: non-Claude-Code tools go on the wire as MCP-style names.
 // ============================================================================
@@ -161,7 +174,8 @@ export function transformPayload(raw: Record<string, unknown>, renameEnabled: bo
 	const system = raw.system !== undefined ? rewriteSystemField(raw.system) : raw.system;
 	const tools = renameEnabled && Array.isArray(raw.tools) ? renameTools(raw.tools) : raw.tools;
 	const toolChoice = renameEnabled ? renameToolChoice(raw.tool_choice) : raw.tool_choice;
-	const messages = renameEnabled && Array.isArray(raw.messages) ? renameHistory(raw.messages) : raw.messages;
+	let messages = Array.isArray(raw.messages) ? rewriteSystemMessages(raw.messages) : raw.messages;
+	if (renameEnabled && Array.isArray(messages)) messages = renameHistory(messages);
 
 	if (system === raw.system && tools === raw.tools && toolChoice === raw.tool_choice && messages === raw.messages) {
 		return raw;
