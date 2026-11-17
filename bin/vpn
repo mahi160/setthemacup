@@ -5,12 +5,13 @@
 # Usage:
 #   vpn            pick a gateway with fzf
 #   vpn <name>     connect by name (e.g. vpn pune); returns once connected
+#   vpn default    connect to the gateway marked `default` (else the first one)
 #   vpn [<name>] -a, --stay-awake   also keep the Mac awake (lid closed too) while connected
 #   vpn status     show the connection
 #   vpn stop       disconnect
 #
 # Gateways: ~/.config/setthemacup/vpn-gateways (private repo), one per line:
-#   <name> <host:port> [routes=<cidr>,...] [domains=<domain>,...]
+#   <name> <host:port> [routes=<cidr>,...] [domains=<domain>,...] [default]
 # routes=  split tunnel: only these networks use the VPN (gateway routes ignored)
 # domains= extra domains to resolve through the VPN's DNS
 #
@@ -274,6 +275,9 @@ root_main() {
 DIR="${TMPDIR:-/tmp}"
 DIR="${DIR%/}/setthemacup-vpn"
 GATEWAYS="$HOME/.config/setthemacup/vpn-gateways"
+# No terminal (the menu bar app): sudo only uses SUDO_ASKPASS with -A
+ASKPASS=""
+[[ -t 0 || -z ${SUDO_ASKPASS:-} ]] || ASKPASS=1
 
 running() {
   [[ -s $DIR/pid ]] && ps -p "$(cat "$DIR/pid")" -o command= 2>/dev/null | grep -q -- '--run'
@@ -307,7 +311,7 @@ status() {
 
 stop() {
   running || { echo "vpn: not connected"; return 0; }
-  sudo kill -TERM "$(cat "$DIR/pid")"
+  sudo ${ASKPASS:+-A} kill -TERM "$(cat "$DIR/pid")"
   for _ in {1..30}; do
     running || { echo "vpn: disconnected"; return 0; }
     sleep 0.5
@@ -323,6 +327,10 @@ pick() {
   entries="$(grep -vE '^[[:space:]]*(#|$)' "$GATEWAYS")"
   if [[ -n ${1:-} ]]; then
     line="$(awk -v n="$1" 'tolower($1) == tolower(n)' <<<"$entries")"
+    if [[ -z $line && $1 == default ]]; then
+      line="$(awk '/[[:space:]]default([[:space:]]|$)/' <<<"$entries" | head -1)"
+      [[ -n $line ]] || line="$(head -1 <<<"$entries")"
+    fi
   else
     line="$(fzf --prompt='vpn> ' --height=~10 --reverse <<<"$entries" || true)"
   fi
@@ -349,15 +357,18 @@ connect() {
   done
   ofv="$(command -v openfortivpn)" || { echo "openfortivpn not installed (macOS: brew install openfortivpn)" >&2; exit 1; }
   pick "$name"
+  # The menu bar item (installer/swift/menubar.swift) reconnects to this one
+  mkdir -p "$HOME/.local/state/setthemacup"
+  echo "$NAME" >"$HOME/.local/state/setthemacup/vpn-last"
 
   # 1. sudo password first, so its prompt doesn't race the browser
-  sudo -v
+  sudo ${ASKPASS:+-A} -v
   mkdir -p "$DIR"
   echo "$NAME ($GATEWAY)" >"$DIR/name"
 
   # 2. Start the root side detached; its output is the log
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-  sudo -b nohup "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" "$awake" \
+  sudo ${ASKPASS:+-A} -b nohup "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" "$awake" \
     </dev/null >"$DIR/log" 2>&1
   echo "Connecting to $NAME ($GATEWAY). Finish the login in your browser; Ctrl-C cancels."
   for _ in {1..100}; do running && break; sleep 0.1; done
