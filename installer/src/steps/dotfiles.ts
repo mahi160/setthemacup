@@ -12,6 +12,7 @@ const PACKAGES: [string, StowOptions?][] = [
   ['workmux'],
   ['nvim'],
   ['lazygit'],
+  ['rex', { noFolding: true }], // ~/.config/rex stays real in case Rex writes beside init.lua
   ['fastfetch'],
   ['pi'],
   ['stow'],

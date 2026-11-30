@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+
+# rr [dir]: Rex session named after the folder, built by the dev_layout action in
+# ~/.config/rex/init.lua (editor, pi + dev server + shell, lazygit). Reuses an existing one.
+
+dir="$(cd "${1:-.}" && pwd)"
+name="$(basename "$dir")"
+
+sid="$(rex ls --json | jq -r --arg n "$name" 'first(.sessions[] | select(.label == $n) | .session_id) // empty')"
+if [[ -z "$sid" ]]; then
+  sid="$(rex new "$name" -c "$dir" --json | jq -er '.session_id')"
+  rex do -s "$sid" dev_layout dir="$dir" >/dev/null
+fi
+
+# Showing it in the app is a client action, which needs Remote Control on in Rex settings
+if ! rex do session.select session_id="$sid" >/dev/null 2>&1; then
+  echo "rr: session '$name' is ready; switch to it in Rex (turn on Remote Control to switch automatically)" >&2
+fi

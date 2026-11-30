@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 │   │   ├── docs.ts           # builds docs/index.html from the data above
 │   │   └── installer.test.ts # node --test
 │   └── swift/                # Swift sources compiled into ~/.local/bin
-├── bin/                      # helper commands, symlinked into ~/.local/bin (setup, dev, note, vpn, theme, pokemon-bg, tmux-*, claude-tmux, pi-*)
+├── bin/                      # helper commands, symlinked into ~/.local/bin (setup, dev, rr, note, vpn, theme, pokemon-bg, tmux-*, claude-tmux, pi-*)
 ├── docs/                     # index.html (generated), adr/, agents/, tickets/
 └── dotfiles/                 # stowed by GNU stow into $HOME
     ├── fastfetch/            → ~/.config/fastfetch/config.jsonc
@@ -44,6 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
     ├── lazygit/              → ~/.config/lazygit/config.yml
     ├── nvim/                 → ~/.config/nvim/ (LazyVim)
     ├── pi/                   → ~/.pi (whole directory linked)
+    ├── rex/                  → ~/.config/rex/init.lua (default keys; dev_layout action used by bin/rr, --no-folding)
     ├── ssh/                  → ~/.ssh/config (linked by the Git + SSH step, --no-folding)
     ├── stow/                 → ~/.stow-global-ignore
     ├── tmux/                 → ~/.config/tmux/tmux.conf
