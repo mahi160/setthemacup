@@ -43,8 +43,6 @@ function loadModelNames(): Record<string, string> {
 
 const MODEL_NAMES = loadModelNames();
 
-// only yolo mode shown above the editor.
-const ALLOWED_STATUS_KEYS = new Set(["pi-permission-system"]);
 
 function fitLeftRight(
 	left: string,
@@ -127,13 +125,6 @@ function getSessionElapsed(ctx: ExtensionContext): string | undefined {
 	const end = Date.parse(lastEntry.timestamp);
 	if (Number.isNaN(start) || Number.isNaN(end)) return undefined;
 	return formatDuration(end - start);
-}
-
-function sanitizeStatusText(text: string): string {
-	return text
-		.replace(/[\r\n\t]/g, " ")
-		.replace(/ +/g, " ")
-		.trim();
 }
 
 interface UsageTotals {
@@ -321,7 +312,9 @@ export default function (pi: ExtensionAPI) {
 							details.push(`${theme.fg("dim", `${part.label} `)}${value}`);
 						}
 					}
-					return [fitFooterLine(stats.map((text) => theme.fg("dim", text)), identity, details, width), ""];
+					// pi-permissions sets this status while auto mode is on
+					const auto = footerData?.getExtensionStatuses().has("pi-permissions") ? theme.fg("warning", "auto-mode") : "";
+					return [fitFooterLine(stats.map((text) => theme.fg("dim", text)), identity, details, width), auto];
 				},
 			};
 		});
@@ -355,9 +348,6 @@ export default function (pi: ExtensionAPI) {
 					const badges = [
 						toolStats ? theme.fg("dim", toolStats) : "",
 						elapsed ? theme.fg("dim", elapsed) : "",
-						...Array.from(footerData?.getExtensionStatuses() ?? [])
-							.filter(([key]) => ALLOWED_STATUS_KEYS.has(key))
-							.map(([, text]) => sanitizeStatusText(text)),
 					]
 						.filter((g): g is string => Boolean(g))
 						.join(" ");
