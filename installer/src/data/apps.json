@@ -24,7 +24,12 @@
     {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"},
     {"name":"kind","category":"Inbox","desc":"Run local Kubernetes cluster in Docker"},
     {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"},
-    {"name":"actionlint","category":"Inbox","desc":"Static checker for GitHub Actions workflow files"}
+    {"name":"actionlint","category":"Inbox","desc":"Static checker for GitHub Actions workflow files"},
+    {"name":"uv","category":"Inbox","desc":"Extremely fast Python package installer and resolver, written in Rust"},
+    {"name":"espeak-ng","category":"Inbox","desc":"Speech synthesizer that supports more than hundred languages and accents"},
+    {"name":"emscripten","category":"Inbox","desc":"LLVM bytecode to JavaScript compiler"},
+    {"name":"ghidra","category":"Inbox","desc":"Multi-platform software reverse engineering framework"},
+    {"name":"git-filter-repo","category":"Inbox","desc":"Quickly rewrite git repository history"}
   ],
   "casks": [
     {"name":"ghostty","category":"Terminal","desc":"Terminal"},
@@ -50,6 +55,8 @@
     {"name":"android-commandlinetools","category":"Inbox","desc":"Command-line tools for building and debugging Android apps"},
     {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
     {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
-    {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"}
+    {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"},
+    {"name":"libracoder/kiri/kiri","category":"Inbox","desc":"Container runtime compatible with the Docker CLI, Compose and buildx"},
+    {"name":"gcenx/wine/wine@staging","category":"Inbox","desc":"Compatibility layer to run Windows applications"}
   ]
 }
