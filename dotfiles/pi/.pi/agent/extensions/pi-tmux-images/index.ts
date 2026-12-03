@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getCapabilities, Image } from "@earendil-works/pi-tui";
 
 // kitty gen/rowcolumn-diacritics.txt; index = encoded row/column/id-msb value
@@ -30,15 +32,58 @@ const DIACRITICS = [
 ].map((code) => String.fromCodePoint(code));
 const PLACEHOLDER = "\u{10EEEE}";
 const KITTY_END = "\x1b\\";
+const FOCUS_IN = "\x1b[I";
+
+// image id's low 24 bits, from the fg color tmux reports on a placeholder cell
+const VISIBLE_ID = /38;2;(\d+);(\d+);(\d+)[;\d]*m\u{10EEEE}/gu;
 
 const passthrough = (seq: string) => `\x1bPtmux;${seq.replaceAll("\x1b", "\x1b\x1b")}${KITTY_END}`;
+const toTmux = (seq: string) =>
+  seq
+    .replace("\x1b_Ga=T,", "\x1b_Ga=T,U=1,")
+    .split(KITTY_END)
+    .filter(Boolean)
+    .map((chunk) => passthrough(chunk + KITTY_END))
+    .join("");
 
 // tmux drops kitty graphics; send image via DCS passthrough as virtual placement (U=1),
 // draw it with unicode placeholder cells tmux treats as text.
-export default function (): void {
+export default function (pi: ExtensionAPI): void {
   if (!process.env.TMUX) return;
   const render = Image.prototype.render;
   const placeholders = new WeakMap<string[], string[]>();
+  // WeakRef to the Image's own cached lines: no copy of the image data, gone when the Image drops it
+  const images = new Map<number, WeakRef<string[]>>();
+  let unsubscribe: (() => void) | undefined;
+
+  // tmux's full redraw on session/window switch clears the screen, and Ghostty then drops
+  // all kitty images; tmux sends the pane a focus-in afterwards, so resend the ones on screen.
+  // ponytail: images only in tmux scrollback (copy mode) stay blank after a switch; resend on scroll if needed
+  const resendVisible = () =>
+    execFile("tmux", ["capture-pane", "-p", "-e", "-t", process.env.TMUX_PANE ?? ""], (err, out) => {
+      if (err) return;
+      const visible = new Set(Array.from(out.matchAll(VISIBLE_ID), (m) => (+m[1] << 16) | (+m[2] << 8) | +m[3]));
+      for (const [id, ref] of images) {
+        const lines = ref.deref();
+        if (!lines) images.delete(id);
+        else if (visible.has(id & 0xffffff)) process.stdout.write(toTmux(lines[0]));
+      }
+    });
+
+  // Must load before pi-recap, which consumes focus events.
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx.mode !== "tui" || unsubscribe) return;
+    process.stdout.write("\x1b[?1004h");
+    unsubscribe = ctx.ui.onTerminalInput((data) => {
+      if (data.includes(FOCUS_IN)) resendVisible();
+      return undefined;
+    });
+  });
+
+  pi.on("session_shutdown", () => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+  });
 
   Image.prototype.render = function (this: Image, width: number): string[] {
     const lines = render.call(this, width);
@@ -51,15 +96,8 @@ export default function (): void {
     const id = Number(params.get("i"));
     const cols = Number(params.get("c"));
     const rows = Number(params.get("r"));
-    // ponytail: sent once per render result; lost if Ghostty restarts while tmux keeps the pane
-    process.stdout.write(
-      seq
-        .replace("\x1b_Ga=T,", "\x1b_Ga=T,U=1,")
-        .split(KITTY_END)
-        .filter(Boolean)
-        .map((chunk) => passthrough(chunk + KITTY_END))
-        .join(""),
-    );
+    images.set(id, new WeakRef(lines));
+    process.stdout.write(toTmux(seq));
 
     const color = `\x1b[38;2;${(id >>> 16) & 255};${(id >>> 8) & 255};${id & 255}m`;
     const head = DIACRITICS[0] + DIACRITICS[id >>> 24];
