@@ -9,24 +9,6 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fitFooterLine } from "./layout.ts";
-import {
-	isQuotaProvider,
-	QUOTA_PROVIDERS,
-	type QuotaProvider,
-	quotaParts,
-	type QuotaSnapshot,
-	SubscriptionUsage,
-} from "../lib/subscription-usage.mts";
-
-const THINKING_SHORT: Record<string, string> = {
-	minimal: "Min",
-	low: "L",
-	medium: "M",
-	high: "H",
-	xhigh: "XH",
-};
-/** Re-reads the shared quota cache (pi-stats and tmux keep it fresh, so this rarely fetches). */
-const QUOTA_POLL_MS = 60_000;
 
 const MODEL_NAMES_PATH = resolve(
 	dirname(fileURLToPath(import.meta.url)),
@@ -157,23 +139,6 @@ export default function (pi: ExtensionAPI) {
 	// setWidget's factory has no footerData param; capture it from setFooter instead.
 	let footerData: ReadonlyFooterDataProvider | undefined;
 	const toolCallCounts: ToolCallCounts = { read: 0, write: 0, bash: 0, web: 0 };
-	const quotaUsage = new SubscriptionUsage();
-	const quotas: Partial<Record<QuotaProvider, QuotaSnapshot>> = {};
-	let quotaTimer: ReturnType<typeof setInterval> | undefined;
-	let requestRender: (() => void) | undefined;
-
-	async function pollQuotas(): Promise<void> {
-		await Promise.all(QUOTA_PROVIDERS.map(async (provider) => {
-			const snapshot = await quotaUsage.refresh(provider);
-			if (snapshot) quotas[provider] = snapshot;
-		}));
-		requestRender?.();
-	}
-
-	pi.on("session_shutdown", () => {
-		clearInterval(quotaTimer);
-		quotaTimer = undefined;
-	});
 
 	pi.on("tool_call", (event: ToolCallEvent) => {
 		if (READ_TOOLS.has(event.toolName)) toolCallCounts.read++;
@@ -188,14 +153,8 @@ export default function (pi: ExtensionAPI) {
 		toolCallCounts.write = 0;
 		toolCallCounts.bash = 0;
 		toolCallCounts.web = 0;
-		if (eventCtx.mode === "tui" && !quotaTimer) {
-			void pollQuotas();
-			quotaTimer = setInterval(() => { void pollQuotas(); }, QUOTA_POLL_MS);
-			quotaTimer.unref();
-		}
-		eventCtx.ui.setFooter((tui, theme, data) => {
+		eventCtx.ui.setFooter((_tui, theme, data) => {
 			footerData = data;
-			requestRender = () => tui.requestRender();
 			return {
 				invalidate() {},
 				render(width: number): string[] {
@@ -299,19 +258,7 @@ export default function (pi: ExtensionAPI) {
 					// pi-orca is on while its delegate tool is active
 					const orca = pi.getActiveTools().includes("delegate") ? `${theme.fg("accent", "◈")} ` : "";
 					const identity = orca + theme.fg("dim", `${provider} · ${displayName}`);
-					const details: string[] = [];
-					if (ctx.model?.reasoning) {
-						const level = ctx.thinkingLevel ?? "off";
-						details.push(theme.fg("dim", THINKING_SHORT[level] ?? level));
-					}
-					// Subscription quota of the active provider only: "5h 30% · 7d 30%"
-					const snapshot = isQuotaProvider(provider) ? quotas[provider] : undefined;
-					if (snapshot?.windows?.length) {
-						for (const part of quotaParts(snapshot)) {
-							const value = part.tone === "success" ? theme.fg("dim", part.text) : theme.fg(part.tone, part.text);
-							details.push(`${theme.fg("dim", `${part.label} `)}${value}`);
-						}
-					}
+					const details = ctx.model?.reasoning ? [theme.fg("dim", ctx.thinkingLevel ?? "off")] : [];
 					// pi-permissions sets this status while auto mode is on
 					const auto = footerData?.getExtensionStatuses().has("pi-permissions") ? theme.fg("warning", "auto-mode") : "";
 					return [fitFooterLine(stats.map((text) => theme.fg("dim", text)), identity, details, width), auto];
