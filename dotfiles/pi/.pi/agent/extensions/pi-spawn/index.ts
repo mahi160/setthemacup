@@ -13,9 +13,9 @@
  * - When the caller has UI (interactive or `--mode rpc`): a live status box, header line
  *   plus last 3 log lines, shown via ctx.ui.setWidget (a pi UI primitive — no custom
  *   terminal code).
- * - Otherwise (print/json mode, no UI to attach a widget to): falls back to a vertical
- *   tmux pane (when running inside tmux) that tails the child's progress and prints
- *   the final result.
+ * - Otherwise (print/json mode, no UI to attach a widget to): falls back to a tmux pane
+ *   (when running inside tmux) in a shared `spawn` window, one titled pane per run, that
+ *   tails the child's progress and prints the final result.
  *
  * Ask-bridge: if the child needs to prompt the user (e.g. a project-trust decision, a
  * genuine ambiguity), its `extension_ui_request` is relayed back here. In box mode this
@@ -257,7 +257,29 @@ async function runWithBox(
 	sendResult(pi, header, text, error);
 }
 
-/** Fallback path: no UI (print/json mode) — vertical tmux pane, or best-effort headless. */
+const SPAWN_WINDOW = "spawn";
+
+/** Opens `cmd` in a titled pane of the current session's `spawn` window, creating it if needed. */
+async function openSpawnPane(exec: ExecFn, title: string, cmd: string): Promise<void> {
+	const listed = await exec("tmux", ["list-windows", "-F", "#{window_id} #{window_name}"]);
+	// exact name match; tmux's -t name lookup would also prefix-match
+	const windowId = listed.stdout
+		.split("\n")
+		.find((line) => line.slice(line.indexOf(" ") + 1) === SPAWN_WINDOW)
+		?.split(" ")[0];
+
+	const opened = windowId
+		? await exec("tmux", ["split-window", "-d", "-t", windowId, "-P", "-F", "#{pane_id}", cmd])
+		: await exec("tmux", ["new-window", "-d", "-n", SPAWN_WINDOW, "-P", "-F", "#{pane_id}", cmd]);
+	const paneId = opened.stdout.trim();
+	if (!paneId) return;
+
+	await exec("tmux", ["select-pane", "-t", paneId, "-T", title]);
+	if (windowId) await exec("tmux", ["select-layout", "-t", windowId, "tiled"]);
+	else await exec("tmux", ["set-option", "-w", "-t", paneId, "pane-border-status", "top"]);
+}
+
+/** Fallback path: no UI (print/json mode) — pane in the tmux `spawn` window, or best-effort headless. */
 async function runWithTmux(
 	pi: ExtensionAPI,
 	exec: ExecFn,
@@ -284,11 +306,11 @@ async function runWithTmux(
 
 	const doneChannel = `pi-spawn-done-${randomUUID()}`;
 	// tail until run done, then pane waits for Enter; lets temp dir be removed
-	await exec("tmux", [
-		"split-window",
-		"-v",
+	await openSpawnPane(
+		exec,
+		header,
 		`tail -n +1 -f '${logFile}' & t=$!; tmux wait-for ${doneChannel}; sleep 0.5; kill $t; printf '\\n[enter to close] '; read _`,
-	]);
+	);
 
 	const askViaTmux = async (req: AskRequest): Promise<AskAnswer> => {
 		const channel = `pi-spawn-${randomUUID()}`;
