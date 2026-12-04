@@ -5,6 +5,7 @@
  * Multiple questions: tab bar navigation between questions
  */
 
+import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	Editor,
@@ -106,6 +107,8 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 
 			const isMulti = questions.length > 1;
 			const totalTabs = questions.length + 1; // questions + Submit
+			const requestId = randomUUID();
+			let closeBridge: (() => void) | undefined;
 
 			const result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, _kb, done) => {
 				// State
@@ -135,7 +138,10 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 					tui.requestRender();
 				}
 
+				let finished = false;
 				function submit(cancelled: boolean) {
+					if (finished) return;
+					finished = true;
 					done({ questions, answers: Array.from(answers.values()), cancelled });
 				}
 
@@ -384,6 +390,39 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 					return lines;
 				}
 
+				const unsubscribe = pi.events.on("pi-ask:answer", (event) => {
+					if (typeof event !== "object" || event === null || !("requestId" in event) || event.requestId !== requestId || !("answers" in event) || !Array.isArray(event.answers)) return;
+					const values: unknown[] = event.answers;
+					if (values.length === 0) {
+						submit(true);
+						return;
+					}
+					if (values.length !== questions.length) return;
+					const next = new Map<string, Answer>();
+					for (const value of values) {
+						if (typeof value !== "object" || value === null || !("id" in value) || !("value" in value) || typeof value.value !== "string") return;
+						const question = questions.find((q) => q.id === value.id);
+						if (!question || next.has(question.id)) return;
+						const index = question.options.findIndex((option) => option.value === value.value);
+						const option = question.options[index];
+						if (option) {
+							next.set(question.id, { id: question.id, value: option.value, label: option.label, wasCustom: false, index: index + 1 });
+						} else if (question.allowOther) {
+							const text = value.value.trim() || "(no response)";
+							next.set(question.id, { id: question.id, value: text, label: text, wasCustom: true });
+						} else {
+							return;
+						}
+					}
+					for (const [id, answer] of next) answers.set(id, answer);
+					submit(false);
+				});
+				closeBridge = () => {
+					unsubscribe();
+					pi.events.emit("pi-ask:closed", { requestId });
+				};
+				pi.events.emit("pi-ask:prompt", { requestId, questions });
+
 				return {
 					render,
 					invalidate: () => {
@@ -391,7 +430,7 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 					},
 					handleInput,
 				};
-			});
+			}).finally(() => closeBridge?.());
 
 			if (result.cancelled) {
 				return {
