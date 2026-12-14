@@ -17,7 +17,7 @@ const DEFAULT_POLICY: Policy = {
 	reviewer: { tier: "balanced", thinking: "high" },
 };
 
-const POLICIES = new Map<string, Policy>([
+export const POLICIES = new Map<string, Policy>([
 	["anthropic", {
 		scout: { tier: "cheap", thinking: "low" },
 		tester: { tier: "cheap", thinking: "low" },
@@ -30,12 +30,23 @@ const POLICIES = new Map<string, Policy>([
 		coder: { tier: "strongest", thinking: "medium" },
 		reviewer: { tier: "strongest", thinking: "high" },
 	}],
+	["tokensbd", {
+		scout: { tier: "cheap", thinking: "low" },
+		tester: { tier: "cheap", thinking: "low" },
+		coder: { tier: "strongest", thinking: "medium" },
+		reviewer: { tier: "strongest", thinking: "high" },
+	}],
 ]);
 
-/** Main-session (orchestrator) model per subscription while orca is on; Ctrl+L switches between them. */
-export const ORCA_MAIN_MODELS = new Map<string, { provider: string; id: string; label: string }>([
-	["openai-codex", { provider: "openai-codex", id: "gpt-6.1-sol", label: "Codex" }],
+/**
+ * Main-session (orchestrator) model per subscription while orca is on; Ctrl+L switches between them.
+ * `disabled` keeps a provider out of that cycle (and out of the undefined-session default) while
+ * leaving it pinnable through `/orca-model` and its POLICIES worker routes intact.
+ */
+export const ORCA_MAIN_MODELS = new Map<string, { provider: string; id: string; label: string; disabled?: boolean }>([
+	["openai-codex", { provider: "openai-codex", id: "gpt-6.1-sol", label: "Codex", disabled: true }],
 	["anthropic", { provider: "anthropic", id: "claude-opus-5-5", label: "Claude" }],
+	["tokensbd", { provider: "tokensbd", id: "openai/gpt-6-luna", label: "tokens.bd GPT-6 Luna" }],
 ]);
 
 const VERSION = /^\d+(\.\d+)*$/;
@@ -76,12 +87,13 @@ export function latestOrcaModels<M extends { provider: string; id: string }>(mod
 /** New sessions start on Claude unless its 5h or 7d quota is used up and Codex still has quota. */
 export function defaultOrcaProvider(readings: Partial<Record<QuotaProvider, QuotaSnapshot>>, now = Date.now()): QuotaProvider {
 	const out = (provider: QuotaProvider) => quotaExhausted(readings[provider], "5h", now) || quotaExhausted(readings[provider], "7d", now);
-	return out("anthropic") && !out("openai-codex") ? "openai-codex" : "anthropic";
+	const codexUsable = !ORCA_MAIN_MODELS.get("openai-codex")?.disabled && !out("openai-codex");
+	return out("anthropic") && codexUsable ? "openai-codex" : "anthropic";
 }
 
-/** The other orca subscription, in ORCA_MAIN_MODELS order. */
+/** The next orca subscription in ORCA_MAIN_MODELS order, skipping disabled ones. */
 export function nextOrcaProvider(provider: string | undefined): string {
-	const providers = [...ORCA_MAIN_MODELS.keys()];
+	const providers = [...ORCA_MAIN_MODELS].filter(([, main]) => !main.disabled).map(([name]) => name);
 	const index = provider === undefined ? -1 : providers.indexOf(provider);
 	return providers[(index + 1) % providers.length];
 }

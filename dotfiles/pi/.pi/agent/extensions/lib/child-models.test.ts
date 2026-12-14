@@ -20,7 +20,12 @@ const ANTHROPIC: ChildModels = {
 const CODEX: ChildModels = {
 	cheap: "openai-codex/gpt-6-luna",
 	balanced: "openai-codex/gpt-6.1-terra",
-	strongest: "openai-codex/gpt-6.1-sol",
+	strongest: "openai-codex/gpt-6.2-sol",
+};
+const TOKENSBD: ChildModels = {
+	cheap: "tokensbd/claude-haiku-5-5",
+	balanced: "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
+	strongest: "tokensbd/openai/gpt-6-luna",
 };
 const ROUTER: ChildModels = {
 	cheap: "openrouter/anthropic/claude-x",
@@ -119,7 +124,7 @@ function makeCtx(options: CtxOptions) {
 	return { ctx, finds };
 }
 
-for (const [label, mapping] of [["anthropic", ANTHROPIC], ["openai-codex", CODEX]] as const) {
+for (const [label, mapping] of [["anthropic", ANTHROPIC], ["openai-codex", CODEX], ["tokensbd", TOKENSBD]] as const) {
 	test(`${label} resolves exact cheap/balanced/strongest ids without prompting`, async (t) => {
 		isolateEnv(t);
 		const ui = picker([]);

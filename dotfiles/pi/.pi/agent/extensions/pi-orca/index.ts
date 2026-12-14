@@ -53,7 +53,7 @@ const ROLES = {
 		tools: "read,grep,find,ls",
 		prompt: `Read-only investigation. Do not modify files.
 Answer only the bounded question in the task; stop once the requested evidence is collected.
-Return file paths with line numbers, relevant signatures or short snippets, and direct answers. Aim for 200 words unless the task requires more evidence.
+Return file paths with line numbers, relevant signatures or short snippets, and direct answers. Return only the evidence the caller needs to decide.
 No process narration. If evidence is missing, say so instead of guessing.`,
 	},
 	tester: {

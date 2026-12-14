@@ -4,26 +4,28 @@
 
 ## Presets
 
-| Tier | `anthropic` | `openai-codex` |
-|---|---|---|
-| cheap | `claude-haiku-5-5` | `gpt-6-luna` |
-| balanced | `claude-sonnet-5-5` | `gpt-6.1-terra` |
-| strongest | `claude-opus-5-5` | `gpt-6.1-sol` |
+| Tier | `anthropic` | `openai-codex` | `tokensbd` |
+|---|---|---|---|
+| cheap | `claude-haiku-5-5` | `gpt-6-luna` | `claude-haiku-5-5` |
+| balanced | `claude-sonnet-5-5` | `gpt-6.1-terra` | `deepseek-ai/deepseek-v4.1-flash-1017` |
+| strongest | `claude-opus-5-5` | `gpt-6.2-sol` | `openai/gpt-6-luna` |
 
-These are exact provider IDs. An `openai` API-key session, Bedrock, and other providers require a session selection, even if their model names resemble the presets.
+These are exact provider IDs. `tokensbd` is an OpenAI-compatible gateway configured in the tracked `models.json` (its `apiKey` is `$TOKENSBD_API_KEY`, resolved at request time from `private.env`); its ids keep the upstream slash, so `tokensbd/claude-haiku-5-5` splits only at the provider. An `openai` API-key session, Bedrock, and other providers require a session selection, even if their model names resemble the presets.
 
 ## Jobs
 
 Orca has independent provider policies in `orca-policy.ts`:
 
-| Role | Claude model | Codex model | Thinking |
-|---|---|---|---|
-| scout | Haiku 5.5 (cheap) | Luna (cheap) | low |
-| tester | Haiku 5.5 (cheap) | Luna (cheap) | low |
-| coder | Sonnet 5.5 (balanced) | Sol 6.1 (strongest) | medium |
-| reviewer | Sonnet 5.5 (balanced) | Sol 6.1 (strongest) | high |
+| Role | Claude model | Codex model | tokensbd model | Thinking |
+|---|---|---|---|---|
+| scout | Haiku 5.5 (cheap) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
+| tester | Haiku 5.5 (cheap) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
+| coder | Sonnet 5.5 (balanced) | Sol 6.2 (strongest) | GPT-6 Luna (strongest) | medium |
+| reviewer | Sonnet 5.5 (balanced) | Sol 6.2 (strongest) | GPT-6 Luna (strongest) | high |
 
-Claude and Codex model tiers and thinking levels are configured separately, even where effort currently matches. Orca selects the policy from the current parent provider on every launch. It rejects cross-subscription inherited routing; missing models or authentication fail explicitly. No automatic switch between subscriptions occurs. Other providers retain their explicit session selection and cheap/cheap/balanced/balanced role tiers with low/low/medium/high effort.
+Each provider's tiers and thinking levels are configured separately, even where effort currently matches. Orca selects the policy from the current parent provider on every launch. It rejects cross-subscription inherited routing; missing models or authentication fail explicitly. No automatic switch between subscriptions occurs. Other providers retain their explicit session selection and cheap/cheap/balanced/balanced role tiers with low/low/medium/high effort.
+
+An `ORCA_MAIN_MODELS` entry may set `disabled: true`. That keeps the provider out of Ctrl+L and out of the default when a session starts without a provider, while `/orca-model` can still pin it and its `POLICIES` worker routes stay available. Codex is currently disabled this way.
 
 Other jobs retain the shared tier presets above:
 

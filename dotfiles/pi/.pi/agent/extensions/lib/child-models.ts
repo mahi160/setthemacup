@@ -15,7 +15,12 @@ const PRESETS = new Map<string, ChildModels>([
 	["openai-codex", {
 		cheap: "openai-codex/gpt-6-luna",
 		balanced: "openai-codex/gpt-6.1-terra",
-		strongest: "openai-codex/gpt-6.1-sol",
+		strongest: "openai-codex/gpt-6.2-sol",
+	}],
+	["tokensbd", {
+		cheap: "tokensbd/claude-haiku-5-5",
+		balanced: "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
+		strongest: "tokensbd/openai/gpt-6-luna",
 	}],
 ]);
 
