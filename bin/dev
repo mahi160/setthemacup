@@ -7,8 +7,6 @@ set -euo pipefail
 #   --cmd  <cmd>    dev server command    (default: auto-detect from lockfile)
 #   --name <name>   tmux session name     (default: basename of dir)
 #   --window <cmd>  extra window + cmd    (repeatable)
-#   --worktree <branch>        create/reuse a workmux session for <branch>
-#   --remove-worktree <branch> remove the worktree, keeping its branch
 #   --run-server               run the detected dev script only (internal helper)
 #   --run-tests                run test:ui if defined (internal helper)
 #
@@ -17,25 +15,19 @@ set -euo pipefail
 #   dev --dir ~/projects/myapp
 #   dev --cmd "bun run start"
 #   dev --window "pnpm test" --window "pnpm lint"
-#   dev --worktree feature-x
-#   dev --remove-worktree feature-x
 
 # ─── Defaults ─────────────────────────────────────────────────────────────────
 WORK_DIR="$(pwd)"
 SESSION_NAME=""
 DEV_CMD=""
 EXTRA_WINDOWS=()
-WORKTREE_BRANCH=""
-RM_WORKTREE_BRANCH=""
 HELPER=""
 HAS_OPTIONS=false
-HAS_CMD=false
-HAS_WINDOWS=false
 
 # ─── Parse flags ──────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --dir|--cmd|--name|--window|--worktree|--remove-worktree)
+    --dir|--cmd|--name|--window)
       if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
         echo "Error: $1 requires a value." >&2
         exit 1
@@ -43,11 +35,9 @@ while [[ $# -gt 0 ]]; do
       HAS_OPTIONS=true
       case "$1" in
         --dir) WORK_DIR="$2" ;;
-        --cmd) DEV_CMD="$2"; HAS_CMD=true ;;
+        --cmd) DEV_CMD="$2" ;;
         --name) SESSION_NAME="$2" ;;
-        --window) EXTRA_WINDOWS+=("$2"); HAS_WINDOWS=true ;;
-        --worktree) WORKTREE_BRANCH="$2" ;;
-        --remove-worktree) RM_WORKTREE_BRANCH="$2" ;;
+        --window) EXTRA_WINDOWS+=("$2") ;;
       esac
       shift 2
       ;;
@@ -71,42 +61,12 @@ if [[ -n "$HELPER" && "$HAS_OPTIONS" == true ]]; then
   echo "Error: helper modes cannot be combined with other options." >&2
   exit 1
 fi
-if [[ -n "$WORKTREE_BRANCH" && -n "$RM_WORKTREE_BRANCH" ]]; then
-  echo "Error: --worktree and --remove-worktree cannot be combined." >&2
-  exit 1
-fi
-if [[ -n "$WORKTREE_BRANCH$RM_WORKTREE_BRANCH" ]]; then
-  if [[ "$HAS_CMD" == true || "$HAS_WINDOWS" == true ]]; then
-    echo "Error: worktree mode does not accept --cmd or --window; use project workmux config overrides." >&2
-    exit 1
-  fi
-  if [[ -n "$RM_WORKTREE_BRANCH" && -n "$SESSION_NAME" ]]; then
-    echo "Error: --name is only supported when creating a worktree." >&2
-    exit 1
-  fi
-fi
 
 # ─── Resolve ──────────────────────────────────────────────────────────────────
 WORK_DIR="$(cd "$WORK_DIR" 2>/dev/null && pwd)" || {
   echo "Error: directory '$WORK_DIR' not found." >&2
   exit 1
 }
-
-# ─── Worktrees ────────────────────────────────────────────────────────────────
-if [[ -n "$WORKTREE_BRANCH$RM_WORKTREE_BRANCH" ]]; then
-  if ! command -v workmux >/dev/null 2>&1; then
-    echo "Error: workmux is required; install raine/workmux/workmux with Homebrew." >&2
-    exit 1
-  fi
-  cd "$WORK_DIR"
-  if [[ -n "$RM_WORKTREE_BRANCH" ]]; then
-    exec workmux remove --keep-branch "${RM_WORKTREE_BRANCH//\//-}"
-  fi
-  if [[ -n "$SESSION_NAME" ]]; then
-    exec workmux add --open-if-exists --mode session --target-name "$SESSION_NAME" "$WORKTREE_BRANCH"
-  fi
-  exec workmux add --open-if-exists --mode session "$WORKTREE_BRANCH"
-fi
 
 if [[ -z "$SESSION_NAME" ]]; then SESSION_NAME="$(basename "$WORK_DIR")"; fi
 # '.' and ':' are target separators in tmux, so `-t .setup:dev` can't resolve

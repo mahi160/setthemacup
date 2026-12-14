@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test';
 const dev = fileURLToPath(new URL('../../bin/dev', import.meta.url));
 
 async function fixture(t: TestContext) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'dev-workmux-')));
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dev-')));
   t.after(() => rm(home, { recursive: true, force: true }));
   const cwd = join(home, 'my project');
   const bin = join(home, 'bin');
@@ -17,7 +17,7 @@ async function fixture(t: TestContext) {
   await mkdir(cwd);
   await mkdir(bin);
   await writeFile(log, '');
-  for (const tool of ['workmux', 'tmux', 'pnpm', 'npm', 'bun']) {
+  for (const tool of ['tmux', 'pnpm', 'npm', 'bun']) {
     await writeFile(join(bin, tool), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -40,35 +40,9 @@ process.exit(Number(process.env.DEV_TEST_EXIT || 0));
   return { home, cwd, bin, run, calls, call, clear, pkg };
 }
 
-test('worktree add is idempotent, preserves slash branches and resolves --dir with spaces', async (t) => {
-  const { cwd, run, calls, call, clear } = await fixture(t);
-  const args = ['--dir', cwd, '--worktree', 'feature/search'];
-  for (let i = 0; i < 2; i++) {
-    await clear();
-    const result = run(args);
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(await calls(), [call('workmux', ['add', '--open-if-exists', '--mode', 'session', 'feature/search'])]);
-  }
-  await clear();
-  assert.equal(run([...args, '--name', 'search']).status, 0);
-  assert.deepEqual(await calls(), [call('workmux', ['add', '--open-if-exists', '--mode', 'session', '--target-name', 'search', 'feature/search'])]);
-});
-
-test('removal keeps branches, slugs slash handles and propagates refusal without cleanup', async (t) => {
-  const { cwd, run, calls, call, clear } = await fixture(t);
-  await writeFile(join(cwd, 'uncommitted.txt'), 'keep me');
-  const args = ['--remove-worktree', 'feature/search'];
-  assert.equal(run(args).status, 0);
-  assert.deepEqual(await calls(), [call('workmux', ['remove', '--keep-branch', 'feature-search'])]);
-  await clear();
-  assert.equal(run(args, { DEV_TEST_EXIT: '7' }).status, 7);
-  assert.deepEqual(await calls(), [call('workmux', ['remove', '--keep-branch', 'feature-search'])]);
-  assert.equal(await readFile(join(cwd, 'uncommitted.txt'), 'utf8'), 'keep me');
-});
-
 test('invalid arguments fail before any external lifecycle command', async (t) => {
   const { run, calls, cwd } = await fixture(t);
-  for (const flag of ['--dir', '--cmd', '--name', '--window', '--worktree', '--remove-worktree']) {
+  for (const flag of ['--dir', '--cmd', '--name', '--window']) {
     for (const suffix of [[], [''], ['--run-server'], ['-f']]) {
       const result = run([flag, ...suffix]);
       assert.equal(result.status, 1);
@@ -76,29 +50,14 @@ test('invalid arguments fail before any external lifecycle command', async (t) =
     }
   }
   for (const args of [
-    ['--worktree', 'one', '--remove-worktree', 'two'],
-    ['--worktree', 'one', '--cmd', 'echo hi'],
-    ['--worktree', 'one', '--window', 'echo hi'],
-    ['--remove-worktree', 'one', '--window', 'echo hi'],
-    ['--remove-worktree', 'one', '--name', 'custom'],
     ['--run-server', '--run-tests'],
     ['--run-tests', '--run-tests'],
     ['--run-server', '--dir', cwd],
     ['--name', 'custom', '--run-tests'],
-    ['--run-server', '--worktree', 'one'],
     ['--run-tests', '--cmd', 'echo hi'],
     ['--unknown'],
     ['--dir', join(cwd, 'missing')],
   ]) assert.equal(run(args).status, 1, args.join(' '));
-  assert.deepEqual(await calls(), []);
-});
-
-test('missing workmux has an actionable error and no fallback', async (t) => {
-  const { bin, run, calls } = await fixture(t);
-  await rm(join(bin, 'workmux'));
-  const result = run(['--worktree', 'feature'], { PATH: bin });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /workmux is required.*raine\/workmux\/workmux/);
   assert.deepEqual(await calls(), []);
 });
 
