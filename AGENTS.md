@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 │   │   ├── docs.ts           # builds docs/index.html from the data above
 │   │   └── installer.test.ts # node --test
 │   └── swift/                # Swift sources compiled into ~/.local/bin
-├── bin/                      # helper commands, symlinked into ~/.local/bin (setup, dev, rr, note, vpn, theme, pokemon-bg, tmux-*, claude-tmux, pi-*)
+├── bin/                      # helper commands, symlinked into ~/.local/bin (setup, dev, note, vpn, theme, pokemon-bg, tmux-*, claude-tmux, pi-*)
 ├── docs/                     # index.html (generated), adr/, agents/, tickets/
 └── dotfiles/                 # stowed by GNU stow into $HOME
     ├── fastfetch/            → ~/.config/fastfetch/config.jsonc
@@ -44,7 +44,6 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
     ├── lazygit/              → ~/.config/lazygit/config.yml
     ├── nvim/                 → ~/.config/nvim/ (LazyVim)
     ├── pi/                   → ~/.pi (whole directory linked)
-    ├── rex/                  → ~/.config/rex/init.lua (default keys; dev_layout + open_project (cmd+shift+o, used by bin/rr) actions, --no-folding)
     ├── ssh/                  → ~/.ssh/config (linked by the Git + SSH step, --no-folding)
     ├── stow/                 → ~/.stow-global-ignore
     ├── tmux/                 → ~/.config/tmux/tmux.conf
@@ -132,7 +131,7 @@ cd installer && pnpm test && pnpm typecheck
 ## tmux
 
 - **No TPM. No plugins. Fully native.**
-- Status bar widgets are `bin/` scripts linked into `~/.local/bin/`: `tmux-git`, `tmux-nowplaying` (uses `nowplaying-cli`), `claude-tmux`
+- Status bar widgets are `bin/` scripts linked into `~/.local/bin/`: `tmux-git`, `tmux-nowplaying` (uses `nowplaying-cli`), `claude-tmux`, `tmux-tokensbal` (tokens.bd wallet balance from pi's `auth.json`, cached 60s)
 - Popups: `pi-qna`, `quick-note`, `quick-learn`
 - `fw start` (flowd) runs when tmux starts, if `fw` is installed
 - Plugin format strings (`#{battery_icon}` etc.) have **no provider** — never use them
@@ -146,8 +145,8 @@ cd installer && pnpm test && pnpm typecheck
 
 ## ghostty
 
-- Terminal: Ghostty 1.3.1, Metal renderer (macOS)
-- Font: `JetBrainsMono Nerd Font` (`font-jetbrains-mono-nerd-font` cask); Cascadia Code NF is also installed
+- Terminal: Ghostty, Metal renderer (macOS)
+- Font: `BlexMono Nerd Font Mono` (`font-blex-mono-nerd-font` cask); JetBrainsMono Nerd Font and Cascadia Code NF are also installed
 - Background image: `~/Pictures/pokemon_bg/current.png`. `pokemon-bg` (Alt+Q) only repoints that symlink and reloads Ghostty — it never edits the tracked config
 - `background-blur = 240` (single key — not `background-blur = true` + separate radius)
 - `macos-option-as-alt = true` enables Alt key for tmux/zsh bindings
@@ -177,6 +176,7 @@ cd installer && pnpm test && pnpm typecheck
 ## pi
 
 - Config: `~/.pi/agent/` (whole directory stowed from `dotfiles/pi/`)
+- `models.json` (tracked) defines the `tokensbd` gateway provider; its key is `$TOKENSBD_API_KEY` from `private.env`, never literal in the file
 - Packages are declared in `settings.json` under `"packages"` — pi auto-installs missing ones on startup (the installer only installs pi itself)
 - `"npmCommand": ["pnpm", "--config.node-linker=hoisted"]` makes pi install and look up those packages with pnpm (into `~/.pi/agent/npm/`). Keep `hoisted`: pi's jiti loader resolves deps from the symlinked package path, so pnpm's isolated layout breaks transitive deps (e.g. pi-web-access → p-limit)
 - **Pin npm packages to an exact version** (`npm:pkg@1.2.3`). Unpinned `npm:` floats, and provider-overriding extensions see your OAuth token
@@ -184,9 +184,9 @@ cd installer && pnpm test && pnpm typecheck
 - Work MCP servers (work hosts) never go in the tracked `mcp.json`: they live in the private repo's `work-mcp.json` (same `mcpServers` shape), and `extensions/pi-private-mcp` registers them with `pi.registerMcpServer` when pi starts. A missing file is skipped; a broken entry is reported at session start
 - Anthropic Claude Pro/Max OAuth compat comes from pi itself (Claude Code headers and tool-name casing in pi-ai) plus the local `extensions/pi-claude`, which renames non-Claude-Code tools to `mcp__pi__<name>` on the wire and maps calls back. Set `PI_CLAUDE_CODE_USE_DISABLE_TOOL_RENAME=1` to send the original names
 - `extensions/pi-permissions`: writes are allowed inside cwd, `~/.pi`, and temp dirs; writes elsewhere ask for confirmation (subagent dialogs relay to the parent; blocked when there is no UI, e.g. `pi -p`); "Yes, for this session" remembers that one path/operation until the session ends; on a secure read, "Yes, all secure reads this session" covers every secure read; on a write/edit outside the project, "Yes, all writes outside the project this session" covers every such write (bash writes still ask per command). Alt+A toggles auto mode (no write prompts outside the project and no secure-read prompts until the session ends). Secure writes and secure bash access still ask. Bash `rm` and `git push` ask every time (Yes/No only), except `rm` whose targets are all inside temp dirs (`/tmp`, `$TMPDIR`); auto mode allows them with a notice. Each such decision (allowed/denied/auto/blocked) goes to the gitignored `~/.pi/agent/permissions.log`
-- `extensions/pi-orca` (on by default, `/orca` toggles; while on, the main session is pinned to orca's main model for one subscription, `ORCA_MAIN_MODELS` in `lib/orca-policy.ts`: Codex Sol or Claude Opus. A resumed session keeps its provider; a new one starts on Claude, or on Codex when Claude's 5h or 7d quota is used up and Codex still has quota (both used up: Claude). Ctrl+L switches Claude/Codex orca; `/orca-model <family>` (e.g. `opus`, `gpt`) sets a subscription's main model to the newest of that family, saved in the gitignored `~/.pi/agent/orca.json`; other model changes are reverted until orca is off, and then Ctrl+L cycles scoped models. The built-in Ctrl+L actions are unbound in `keybindings.json` (`/model` opens the picker, the tree labeled-only filter is Alt+L), and the footer shows `◈` before the provider) adds a `delegate` tool with fixed roles: `scout`/`tester` use the cheap tier, `coder`/`reviewer` use the balanced tier. Orca, pi-spawn, and pi-recap share provider-following routing in `extensions/lib/child-models.ts`; see [the model matrix and session-selection rules](dotfiles/pi/.pi/agent/extensions/lib/README.md) when changing child models. Orca and pi-spawn share the RPC runner `extensions/lib/child-pi.ts`; that folder has no `index.ts`, so pi never loads it as an extension. Children get `PI_CHILD=1`, which disables pi-orca inside them
+- `extensions/pi-orca` (on by default, `/orca` toggles; while on, the main session is pinned to orca's main model for one subscription, `ORCA_MAIN_MODELS` in `lib/orca-policy.ts`: Codex Sol, Claude Opus, or tokens.bd GPT-6 Luna. A resumed session keeps its provider; a new one starts on Claude, or on Codex when Claude's 5h or 7d quota is used up and Codex still has quota (both used up: Claude). Ctrl+L switches between the enabled orca providers; an entry with `disabled: true` is skipped (Codex currently is, and stays pinnable through `/orca-model`); `/orca-model <family>` (e.g. `opus`, `gpt`, `luna`, `haiku`) sets a subscription's main model to the newest of that family, saved in the gitignored `~/.pi/agent/orca.json`; other model changes are reverted until orca is off, and then Ctrl+L cycles scoped models. The built-in Ctrl+L actions are unbound in `keybindings.json` (`/model` opens the picker, the tree labeled-only filter is Alt+L), and the footer shows `◈` before the provider) adds a `delegate` tool with fixed roles: `scout`/`tester` use the cheap tier, `coder`/`reviewer` use the balanced tier. Orca, pi-spawn, and pi-recap share provider-following routing in `extensions/lib/child-models.ts`; see [the model matrix and session-selection rules](dotfiles/pi/.pi/agent/extensions/lib/README.md) when changing child models. Orca and pi-spawn share the RPC runner `extensions/lib/child-pi.ts`; that folder has no `index.ts`, so pi never loads it as an extension. Children get `PI_CHILD=1`, which disables pi-orca inside them
 - `extensions/pi-recap` uses the cheap model tier when you return to an idle session (terminal focus regained 40+ min after the last message; first keypress 40+ min after it when the terminal sends no focus events; skipped when little happened since the previous recap). Automatic recap never opens a model picker. `/recap` recaps now; `/recap off|on` persists in the gitignored `~/.pi/agent/recap.json`
-- `extensions/pi-rex-status` reports idle/working/blocked/done/error to Rex with the Program Status Protocol (OSC 7501, wrapped for tmux passthrough), so Rex shows it on tabs and sends notifications; it is a no-op outside Rex. `pi-notify` stays in the repo but is excluded in `settings.json` (`-extensions/pi-notify/index.ts`)
+- `extensions/pi-notify` sends macOS notifications for completed turns and prompts via `terminal-notifier`.
 - Local extensions import only host-provided modules (`@earendil-works/*`, `typebox`), so they need no `package.json` or `node_modules`
 - `models-store.json`, `web-search-cache/`, `auth.json`, `mcp-auth.json`, `trust.json`, `sessions/`, and `npm/` are pi-managed and gitignored
 
@@ -197,8 +197,7 @@ cd installer && pnpm test && pnpm typecheck
 - `theme` (`bin/theme`) cycles Gruvbox Material, Kanagawa Wave, and Everforest Dark Hard; `theme <gruvbox|kanagawa-wave|everforest>` sets one; `theme status` prints the current one.
 - State: `~/.config/theme`. Readers: nvim, `tmux-git`, `claude-tmux`, and the pi-stats report.
 - Ghostty, tmux, and lazygit load a gitignored symlink (`theme`, `theme.conf`, `theme.yml`) that points to a tracked file in their `theme.d/`. pi uses a gitignored copy, `themes/current.json`, because a pi theme file name must equal its `name`.
-- Rex: import each Ghostty palette once (Rex > Settings > Themes > Import Theme); `theme` finds the import by name (Rex ids are random per machine) and sets it with `rex do client.setting.themes.dark.palette`, or `defaults write` when Rex is closed.
-- Live reload covers tmux, running nvim instances (through their sockets), pi (hot reload), Rex, and Ghostty (an AppleScript keystroke of cmd+shift+,, which needs Accessibility permission).
+- Live reload covers tmux, running nvim instances (through their sockets), pi (hot reload), and Ghostty (an AppleScript keystroke of cmd+shift+,, which needs Accessibility permission).
 - The Dotfiles step runs `bin/theme <current> --no-reload` to create the links; the default theme is Kanagawa Wave.
 
 ---
