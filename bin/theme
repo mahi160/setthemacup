@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theme — cycle gruvbox -> kanagawa-wave -> everforest across ghostty, tmux, nvim, pi, lazygit, rex.
+# theme — cycle gruvbox -> kanagawa-wave -> everforest across ghostty, tmux, nvim, pi, lazygit.
 #
 # Usage: theme                     next theme in THEMES order
 #        theme <name>
@@ -58,25 +58,6 @@ case "$next" in
   everforest) pi_src=everforest colors=everforest ;;
 esac
 sed 's/"name": *"[^"]*"/"name": "current"/' "$pi_themes/$pi_src.json" >"$pi_themes/current.json"
-
-# Rex: the Ghostty palette imported once in Rex (Settings > Themes > Import Theme), found by name
-# because Rex gives each import a random custom-<UUID> id
-if defaults read com.superlogical.rex >/dev/null 2>&1; then
-  rex_name=$(sed -n 's/^theme *= *//p' "$DOTFILES/ghostty/.config/ghostty/theme.d/$next")
-  rex_id=$(defaults export com.superlogical.rex - | python3 -c '
-import json, plistlib, sys
-themes = json.loads(plistlib.loads(sys.stdin.buffer.read()).get("Workspace.customThemes", b"[]"))
-print(next((t["id"] for t in themes if t.get("name") == sys.argv[1]), ""))' "$rex_name" 2>/dev/null || true)
-  if [[ -z "$rex_id" ]]; then
-    echo "rex: import the Ghostty theme '$rex_name' in Rex > Settings > Themes > Import Theme" >&2
-  elif pgrep -xq Rex; then
-    # A running app keeps its own copy of the setting, so tell it directly
-    rex --autostart=false --timeout 5s do client.setting.themes.dark.palette value="$rex_id" >/dev/null 2>&1 ||
-      echo "rex: could not switch theme; pick '$rex_name' in Rex > Settings > Themes" >&2
-  else
-    defaults write com.superlogical.rex Workspace.darkThemeID -string "$rex_id"
-  fi
-fi
 
 echo "theme: $next"
 [[ "$reload" == 1 ]] || exit 0
