@@ -88,10 +88,7 @@ fi
 export PI_CACHE_RETENTION=long
 
 # Vite+ bin (https://viteplus.dev)
-. "/Users/mahi/.config/vite-plus/env"
-
-# Added by Kiri: its docker and kiri commands (kiri setup --uninstall removes this)
-case ":$PATH:" in *":$HOME/.kiri/bin:"*) ;; *) export PATH="$PATH:$HOME/.kiri/bin" ;; esac
+. "$HOME/.config/vite-plus/env"
 
 # Work LAN CA from the private repo, so Node (pi MCP) trusts its hosts
 [[ -f "$HOME/.config/setthemacup/hub-ca.crt" ]] && export NODE_EXTRA_CA_CERTS="$HOME/.config/setthemacup/hub-ca.crt"
