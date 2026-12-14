@@ -2,10 +2,11 @@
   "theme": "current",
   "terminal": {
     "showTerminalProgress": false,
-    "images": "kitty"
+    "images": "kitty",
+    "imageWidthCells": 60
   },
   "steeringMode": "all",
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "markdown": {
     "mermaid": "final"
   },
@@ -19,9 +20,13 @@
   "warnings": {
     "anthropicExtraUsage": false
   },
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultProvider": "tokensbd",
+  "defaultModel": "meta/muse-ember-1.1",
   "enabledModels": [
+    "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
+    "tokensbd/meta/muse-ember-1.1",
+    "tokensbd/openai/gpt-6-luna",
+    "tokensbd/claude-haiku-5-5",
     "anthropic/claude-haiku-5-5",
     "anthropic/claude-opus-5-5",
     "anthropic/claude-sonnet-5-5",
@@ -32,10 +37,34 @@
   "compaction": {
     "enabled": true,
     "reserveTokens": 40000,
-    "keepRecentTokens": 30000,
+    "keepRecentTokens": 50000,
     "modelOverrides": {
       "anthropic/claude-opus-5-5": {
-        "reserveTokens": 800000
+        "reserveTokens": 750000
+      },
+      "anthropic/claude-sonnet-5-5": {
+        "reserveTokens": 750000
+      },
+      "anthropic/claude-haiku-5-5": {
+        "reserveTokens": 750000
+      },
+      "openai-codex/gpt-6.1-sol": {
+        "reserveTokens": 250000
+      },
+      "openai-codex/gpt-6.2-sol": {
+        "reserveTokens": 250000
+      },
+      "tokensbd/openai/gpt-6-luna": {
+        "reserveTokens": 850000
+      },
+      "tokensbd/meta/muse-ember-1.1": {
+        "reserveTokens": 750000
+      },
+      "tokensbd/claude-haiku-5-5": {
+        "reserveTokens": 750000
+      },
+      "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 750000
       }
     }
   },
@@ -57,7 +86,7 @@
     "extensions/pi-stats/index.ts",
     "extensions/pi-title/index.ts"
   ],
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.10.0",
   "modelThinkingLevels": {
     "anthropic/claude-haiku-5-5": "medium",
     "anthropic/claude-sonnet-5-5": "medium",
@@ -75,5 +104,7 @@
     "cacheWarming": false,
     "compactionCosts": false,
     "reasoningDrops": false
-  }
+  },
+  "radiusIntroShown": true,
+  "showHardwareCursor": true
 }
