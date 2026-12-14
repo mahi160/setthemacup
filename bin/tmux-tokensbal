@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# tmux-tokensbal — tokens.bd wallet balance widget for the tmux status bar.
+# Linked into ~/.local/bin/tmux-tokensbal by the installer (Extras).
+# Reads the tokensbd key from $TOKENSBD_API_KEY (private.env), falling back to
+# pi's auth.json (never prints it), and queries
+# GET https://tokens.bd/v1/tokens/usage, cached 60s (status-interval is 5s).
+# Output: gray " | " + coins icon, then the fg balance — nothing when the
+# key is missing or the fetch fails (a stale cached value is shown for up
+# to 15 min). The divider is dropped outside a git work tree, where the
+# preceding tmux-git widget prints nothing.
+set -uo pipefail
+
+sep="#[fg=#{@thm_gray}] | "
+if [[ -n "${1:-}" ]] && ! git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  sep=''
+fi
+
+cache_dir="$HOME/.cache/setthemacup/tmux-tokensbal"
+cache_file="$cache_dir/balance"
+now="$(date +%s)"
+cached_at=''
+cached=''
+
+if [[ ! -L "$cache_dir" ]] && mkdir -p "$cache_dir" 2>/dev/null && [[ -O "$cache_dir" ]] && chmod 700 "$cache_dir" 2>/dev/null &&
+   [[ -f "$cache_file" && ! -L "$cache_file" && -O "$cache_file" ]]; then
+  if { IFS= read -r cached_at && IFS= read -r cached; } < "$cache_file" 2>/dev/null &&
+     [[ "$cached_at" =~ ^[1-9][0-9]{0,9}$ && "$cached" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] &&
+     (( now >= cached_at && now - cached_at < 60 )); then
+    printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+    exit 0
+  fi
+fi
+
+auth_file="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/auth.json"
+key="${TOKENSBD_API_KEY:-}"
+[[ -n "$key" ]] || key="$(python3 -c 'import json,sys
+try:
+    entry = json.load(open(sys.argv[1]))["tokensbd"]
+    if entry.get("type") == "api_key" and entry.get("key"):
+        print(entry["key"], end="")
+except Exception:
+    pass' "$auth_file" 2>/dev/null)"
+[[ -n "$key" ]] || { [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ && $((now - cached_at)) -lt 900 ]] && printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"; exit 0; }
+
+balance="$(curl -fsS --max-time 5 -H "Authorization: Bearer $key" -H 'Accept: application/json' \
+  https://tokens.bd/v1/tokens/usage 2>/dev/null |
+  python3 -c 'import json,sys
+try:
+    value = json.load(sys.stdin)["wallet"]["balanceUsd"]
+    if isinstance(value, (int, float)) and value >= 0:
+        print(f"${value:.2f}", end="")
+except Exception:
+    pass' 2>/dev/null)"
+
+if [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]]; then
+  if [[ ! -L "$cache_dir" && -d "$cache_dir" && -O "$cache_dir" ]]; then
+    tmp="$cache_file.$$"
+    if printf '%s\n%s\n' "$now" "$balance" > "$tmp" 2>/dev/null; then
+      chmod 600 "$tmp" 2>/dev/null
+      mv -f "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp"
+    fi
+  fi
+  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$balance"
+elif [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ ]] && (( now >= cached_at && now - cached_at < 900 )); then
+  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+fi
+exit 0
