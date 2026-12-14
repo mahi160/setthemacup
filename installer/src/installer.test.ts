@@ -42,7 +42,7 @@ test('step ids are unique', () => {
 
 test('apps: unique names, taps derived from tap-qualified names', () => {
   assert.equal(new Set(apps.map((a) => a.name)).size, apps.length);
-  assert.deepEqual(taps('cask').sort(), ['gcenx/wine', 'libracoder/kiri', 'mahi160/tbis']);
+  assert.deepEqual(taps('cask').sort(), ['mahi160/tbis']);
 });
 
 test('defaults: every domain/key/host combination appears once', () => {

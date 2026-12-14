@@ -28,11 +28,6 @@ const FINDER = 'com.apple.finder';
 const WM = 'com.apple.WindowManager';
 const TP = 'com.apple.AppleMultitouchTrackpad';
 const BT = 'com.apple.driver.AppleBluetoothMultitouch.trackpad';
-const REX = 'com.superlogical.rex';
-
-// Rex reads these at launch; the theme ids are set by bin/theme, not here
-const rex = (key: string, type: DefaultType, value: Default['value'], desc: string): Default =>
-  ({ group: 'Rex', domain: REX, key: `Workspace.${key}`, type, value, desc });
 
 const dock = (key: string, type: DefaultType, value: Default['value'], desc: string): Default =>
   ({ group: 'Dock', domain: DOCK, key, type, value, desc, restart: 'Dock' });
@@ -154,23 +149,6 @@ export const defaults: Default[] = [
   { group: 'Speed & appearance', domain: G, key: 'AppleReduceDesktopTinting', type: 'bool', value: true, desc: "Windows don't tint to the wallpaper" },
   { group: 'Speed & appearance', domain: 'com.apple.universalaccess', key: 'reduceMotion', type: 'bool', value: true, desc: 'Reduce motion', optional: true },
   { group: 'Speed & appearance', domain: 'com.apple.universalaccess', key: 'reduceTransparency', type: 'bool', value: true, desc: 'Reduce transparency (opaque Liquid Glass)', optional: true },
-
-  // ── Rex ──────────────────────────────────────────────────────────────────
-  rex('appearance', 'string', 'dark', 'Dark appearance'),
-  rex('interfaceStyle', 'string', 'blendTheme', 'Window chrome blends with the theme'),
-  rex('darkUsesExtendedThemePalette', 'bool', true, 'Extended palette for dark themes'),
-  rex('terminalFontName', 'string', 'JetBrainsMonoNL Nerd Font Mono', 'Font: JetBrains Mono NL Nerd Font'),
-  rex('terminalFontPointSize', 'float', 13.5, 'Font size 13.5'),
-  rex('terminalCopyOnSelect', 'bool', true, 'Copy on select'),
-  rex('terminalCursorStyle', 'string', 'block', 'Block cursor'),
-  rex('terminalUseThemePalette', 'bool', true, 'Terminal uses the theme palette'),
-  rex('inactivePaneFadeMode', 'string', 'both', 'Fade inactive panes'),
-  rex('paneHeaderVisibility', 'string', 'onHover', 'Pane headers on hover'),
-  rex('tabStyle', 'string', 'horizontal', 'Horizontal tabs'),
-  rex('sidebarPosition', 'string', 'left', 'Sidebar on the left'),
-  rex('animationStyle', 'string', 'snappy', 'Snappy animations'),
-  rex('cursorShader', 'string', 'comet', 'Comet cursor trail'),
-  { group: 'Rex', domain: REX, key: 'rex.client.remoteControl', type: 'bool', value: true, desc: 'Remote Control on (rr and actions can switch sessions)' },
 
   // ── Privacy & noise ──────────────────────────────────────────────────────
   { group: 'Privacy & noise', domain: 'com.apple.assistant.support', key: 'Assistant Enabled', type: 'bool', value: false, desc: 'Siri off' },

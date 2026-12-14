@@ -9,7 +9,6 @@
     {"name":"ripgrep","category":"Editor","desc":"Fast grep, used by LazyVim pickers"},
     {"name":"fd","category":"Editor","desc":"Fast find, used by LazyVim pickers"},
     {"name":"tmux","category":"Terminal","desc":"Terminal multiplexer (no plugins)"},
-    {"name":"raine/workmux/workmux","category":"Terminal","desc":"Git worktrees with tmux sessions (`dev --worktree`)"},
     {"name":"fzf","category":"Terminal","desc":"Fuzzy finder — Ctrl-R history, Ctrl-T files"},
     {"name":"stow","category":"Terminal","desc":"Links dotfiles into $HOME"},
     {"name":"fastfetch","category":"Terminal","desc":"System info"},
@@ -49,6 +48,7 @@
     {"name":"iina","category":"Media","desc":"Video player"},
     {"name":"transmission","category":"Media","desc":"Torrent client"},
     {"name":"mahi160/tbis/tbis","category":"Media","desc":"tbis — my app"},
+    {"name":"font-blex-mono-nerd-font","category":"Fonts","desc":"BlexMono Nerd Font (IBM Plex Mono, Ghostty)"},
     {"name":"font-cascadia-code-nf","category":"Fonts","desc":"Cascadia Code Nerd Font"},
     {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"},
     {"name":"android-platform-tools","category":"Inbox","desc":"Android SDK component"},
@@ -56,7 +56,6 @@
     {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
     {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
     {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"},
-    {"name":"libracoder/kiri/kiri","category":"Inbox","desc":"Container runtime compatible with the Docker CLI, Compose and buildx"},
-    {"name":"gcenx/wine/wine@staging","category":"Inbox","desc":"Compatibility layer to run Windows applications"}
+    {"name":"font-monaspace-nf","category":"Inbox","desc":"Monaspace coding typefaces patched with Nerd Fonts icons"}
   ]
 }

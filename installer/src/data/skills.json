@@ -3,7 +3,7 @@
     {"repo":"vercel-labs/skills","skills":["find-skills"],"desc":"Find and install more skills"},
     {"repo":"Leonxlnx/taste-skill","skills":["design-taste-frontend"],"desc":"Frontend design taste"},
     {"repo":"GoogleChrome/modern-web-guidance","skills":["modern-web-guidance"],"desc":"Chrome team's modern web guidance"},
-    {"repo":"mattpocock/skills","skills":["grill-me","to-spec","to-tickets","tdd","diagnosing-bugs","triage","implement","code-review","improve-codebase-architecture","setup-matt-pocock-skills","teach","ask-matt","codebase-design","domain-modeling","grill-with-docs","grilling","handoff","implement-spec","pr","prototype","research","retro","to-questionnaire","wait-what","wayfinder","wizard","writing-for-agents"],"desc":"Agentic engineering workflow"},
+    {"repo":"mattpocock/skills","skills":["grill-me","to-spec","to-tickets","tdd","diagnosing-bugs","implement","code-review","domain-modeling","grill-with-docs","grilling","implement-spec","pr","prototype","research","wizard","writing-for-agents"],"desc":"Agentic engineering workflow"},
     {"repo":"anthropics/skills","skills":["frontend-design"],"desc":"Inbox"},
     {"repo":"tommygeoco/ui-audit","skills":["ui-audit"],"desc":"UI audits against UX principles"}
   ]
