@@ -1,53 +1,22 @@
-import { type ModelTier, resolveChildModel } from "./child-models.ts";
+import { resolveChildModel } from "./child-models.ts";
+import { DEFAULT_POLICY, type Policy, type OrcaRole, PROVIDERS } from "./providers.ts";
+export type { OrcaRole } from "./providers.ts";
+import { classifyError } from "./provider-errors.ts";
 import { type QuotaProvider, type QuotaSnapshot, quotaExhausted } from "./subscription-usage.mts";
 
-export type OrcaRole = "scout" | "tester" | "coder" | "reviewer";
+/** Subscription orca offers (after asking) when one hits its quota; tokens.bd is pay-per-use, so never. */
+export const SWITCH_PROVIDERS = new Map<string, string>([["anthropic", "openai-codex"], ["openai-codex", "anthropic"]]);
 
-interface RolePolicy {
-	tier: ModelTier;
-	thinking: "low" | "medium" | "high";
+/** Heuristic: a provider error that means the subscription's usage or rate limit was hit. */
+export function isLimitError(message: string): boolean {
+	const kind = classifyError("error", message);
+	return kind === "quota" || kind === "rate_limit";
 }
 
-type Policy = Record<OrcaRole, RolePolicy>;
+export const POLICIES = new Map<string, Policy>([...PROVIDERS].map(([name, defaults]) => [name, defaults.policy]));
 
-const DEFAULT_POLICY: Policy = {
-	scout: { tier: "cheap", thinking: "low" },
-	tester: { tier: "cheap", thinking: "low" },
-	coder: { tier: "balanced", thinking: "medium" },
-	reviewer: { tier: "balanced", thinking: "high" },
-};
-
-export const POLICIES = new Map<string, Policy>([
-	["anthropic", {
-		scout: { tier: "cheap", thinking: "low" },
-		tester: { tier: "cheap", thinking: "low" },
-		coder: { tier: "balanced", thinking: "medium" },
-		reviewer: { tier: "balanced", thinking: "high" },
-	}],
-	["openai-codex", {
-		scout: { tier: "cheap", thinking: "low" },
-		tester: { tier: "cheap", thinking: "low" },
-		coder: { tier: "strongest", thinking: "medium" },
-		reviewer: { tier: "strongest", thinking: "high" },
-	}],
-	["tokensbd", {
-		scout: { tier: "cheap", thinking: "low" },
-		tester: { tier: "cheap", thinking: "low" },
-		coder: { tier: "strongest", thinking: "medium" },
-		reviewer: { tier: "strongest", thinking: "high" },
-	}],
-]);
-
-/**
- * Main-session (orchestrator) model per subscription while orca is on; Ctrl+L switches between them.
- * `disabled` keeps a provider out of that cycle (and out of the undefined-session default) while
- * leaving it pinnable through `/orca-model` and its POLICIES worker routes intact.
- */
-export const ORCA_MAIN_MODELS = new Map<string, { provider: string; id: string; label: string; disabled?: boolean }>([
-	["openai-codex", { provider: "openai-codex", id: "gpt-6.1-sol", label: "Codex", disabled: true }],
-	["anthropic", { provider: "anthropic", id: "claude-opus-5-5", label: "Claude" }],
-	["tokensbd", { provider: "tokensbd", id: "openai/gpt-6-luna", label: "tokens.bd GPT-6 Luna" }],
-]);
+/** Disabled providers stay explicitly pinnable but are skipped by the cycle. */
+export const ORCA_MAIN_MODELS = new Map([...PROVIDERS].map(([name, defaults]) => [name, defaults.main]));
 
 const VERSION = /^\d+(\.\d+)*$/;
 
@@ -72,8 +41,8 @@ function compareVersions(a: number[], b: number[]): number {
 export function latestOrcaModels<M extends { provider: string; id: string }>(models: M[], query: string): M[] {
 	const pool = models.filter((m) => ORCA_MAIN_MODELS.has(m.provider) && !m.id.split("-").some((token) => /^\d{8}$/.test(token)));
 	const wanted = query.trim().toLowerCase();
-	const exact = pool.find((m) => m.id.toLowerCase() === wanted);
-	if (exact) return [exact];
+	const exact = pool.filter((m) => m.id.toLowerCase() === wanted);
+	if (exact.length) return exact;
 	const tokens = wanted.split(/[\s-]+/).filter(Boolean);
 	const matches = pool.filter((m) => {
 		const idTokens = m.id.toLowerCase().split("-");

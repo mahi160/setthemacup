@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { CHILD_MODELS_ENV, type ChildModels } from "./child-models.ts";
-import { defaultOrcaProvider, latestOrcaModels, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, orcaVariant, POLICIES, resolveOrcaModel } from "./orca-policy.ts";
+import { defaultOrcaProvider, isLimitError, latestOrcaModels, nextOrcaProvider, ORCA_MAIN_MODELS, type OrcaRole, orcaVariant, POLICIES, resolveOrcaModel, SWITCH_PROVIDERS } from "./orca-policy.ts";
 import { MAX_AGE_MS } from "./subscription-usage.mts";
 
 type Ctx = Parameters<typeof resolveOrcaModel>[0];
@@ -20,6 +20,7 @@ const catalog = [
 	model("anthropic", "claude-sonnet-5-5"),
 	model("openai-codex", "gpt-6-luna"),
 	model("openai-codex", "gpt-6.1-sol"),
+	model("openai-codex", "gpt-6.1-terra"),
 	model("openai-codex", "gpt-6.2-sol"),
 	model("tokensbd", "meta/muse-ember-1.1"),
 	model("tokensbd", "claude-haiku-5-5"),
@@ -60,8 +61,8 @@ const expectations: Record<string, Record<OrcaRole, [string, string]>> = {
 	"openai-codex": {
 		scout: ["gpt-6-luna", "low"],
 		tester: ["gpt-6-luna", "low"],
-		coder: ["gpt-6.2-sol", "medium"],
-		reviewer: ["gpt-6.2-sol", "high"],
+		coder: ["gpt-6.1-terra", "medium"],
+		reviewer: ["gpt-6.1-sol", "high"],
 	},
 	tokensbd: {
 		scout: ["claude-haiku-5-5", "low"],
@@ -121,9 +122,25 @@ test("switching the parent provider switches Orca policy without changing sessio
 	const ctx = context("anthropic");
 	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
 	ctx.model = model("openai-codex", "parent");
-	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "gpt-6.2-sol");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "gpt-6.1-terra");
 	ctx.model = model("anthropic", "parent");
 	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
+});
+
+test("switch offers stay between the two subscriptions and never reach pay-per-use tokens.bd", () => {
+	assert.equal(SWITCH_PROVIDERS.get("anthropic"), "openai-codex");
+	assert.equal(SWITCH_PROVIDERS.get("openai-codex"), "anthropic");
+	assert.equal(SWITCH_PROVIDERS.get("tokensbd"), undefined);
+	assert.ok(![...SWITCH_PROVIDERS.values()].includes("tokensbd"));
+});
+
+test("limit errors are recognised; other failures are not", () => {
+	for (const message of ["You've hit your usage limit", "429 Too Many Requests", "rate_limit_error", "Weekly limit reached", "insufficient_quota"]) {
+		assert.ok(isLimitError(message), message);
+	}
+	for (const message of ["Request aborted", "500 Internal Server Error", "invalid x-api-key", "context length exceeded 4290 tokens"]) {
+		assert.ok(!isLimitError(message), message);
+	}
 });
 
 test("other providers retain explicit session model selection and balanced coder policy", async (t) => {
@@ -137,15 +154,13 @@ test("other providers retain explicit session model selection and balanced coder
 	assert.equal(resolved.thinking, "medium");
 });
 
-test("orca main models stay on their subscription and Ctrl+L skips disabled ones", () => {
+test("orca main models stay on their subscription and Ctrl+L cycles enabled ones", () => {
 	for (const [provider, main] of ORCA_MAIN_MODELS) assert.equal(main.provider, provider);
-	assert.equal(nextOrcaProvider(undefined), "anthropic");
+	assert.equal(nextOrcaProvider(undefined), "openai-codex");
+	assert.equal(nextOrcaProvider("openai-codex"), "anthropic");
 	assert.equal(nextOrcaProvider("anthropic"), "tokensbd");
-	assert.equal(nextOrcaProvider("tokensbd"), "anthropic");
-	assert.equal(nextOrcaProvider("other"), "anthropic");
-	// Codex is disabled: never in the cycle, never the undefined-session default, still pinnable.
-	assert.ok([undefined, "anthropic", "tokensbd", "other", "openai-codex"].every((from) => nextOrcaProvider(from) !== "openai-codex"));
-	assert.ok(ORCA_MAIN_MODELS.has("openai-codex"));
+	assert.equal(nextOrcaProvider("tokensbd"), "openai-codex");
+	assert.equal(nextOrcaProvider("other"), "openai-codex");
 });
 
 test("every enabled orca provider has an explicit worker policy", () => {
@@ -161,9 +176,8 @@ test("new orca sessions prefer Claude until a Claude window is used up and Codex
 	const open = { fetchedAt: now, windows: [{ label: "5h" as const, remaining: 50 }, { label: "7d" as const, remaining: 50 }] };
 	assert.equal(defaultOrcaProvider({}, now), "anthropic");
 	assert.equal(defaultOrcaProvider({ anthropic: open, "openai-codex": open }, now), "anthropic");
-	// Codex is disabled, so an exhausted Claude quota no longer defaults to it.
-	assert.equal(defaultOrcaProvider({ anthropic: used("5h"), "openai-codex": open }, now), "anthropic");
-	assert.equal(defaultOrcaProvider({ anthropic: used("7d") }, now), "anthropic");
+	assert.equal(defaultOrcaProvider({ anthropic: used("5h"), "openai-codex": open }, now), "openai-codex");
+	assert.equal(defaultOrcaProvider({ anthropic: used("7d") }, now), "openai-codex");
 	assert.equal(defaultOrcaProvider({ anthropic: used("7d"), "openai-codex": used("5h") }, now), "anthropic");
 	// Expired readings say nothing about the quota.
 	assert.equal(defaultOrcaProvider({ anthropic: used("7d", now - MAX_AGE_MS) }, now), "anthropic");

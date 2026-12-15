@@ -1,28 +1,10 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-export type ModelTier = "cheap" | "balanced" | "strongest";
-export type ChildModels = Record<ModelTier, string>;
+import { type ChildModels, type ModelTier, PROVIDERS } from "./providers.ts";
+export type { ChildModels, ModelTier } from "./providers.ts";
 
 export const CHILD_MODELS_ENV = "PI_CHILD_MODELS";
-
-const PRESETS = new Map<string, ChildModels>([
-	["anthropic", {
-		cheap: "anthropic/claude-haiku-5-5",
-		balanced: "anthropic/claude-sonnet-5-5",
-		strongest: "anthropic/claude-opus-5-5",
-	}],
-	["openai-codex", {
-		cheap: "openai-codex/gpt-6-luna",
-		balanced: "openai-codex/gpt-6.1-terra",
-		strongest: "openai-codex/gpt-6.2-sol",
-	}],
-	["tokensbd", {
-		cheap: "tokensbd/claude-haiku-5-5",
-		balanced: "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
-		strongest: "tokensbd/openai/gpt-6-luna",
-	}],
-]);
 
 interface ChildModelContext {
 	model: ExtensionContext["model"];
@@ -125,7 +107,7 @@ export async function resolveChildModel(
 ): Promise<{ model: Model<Api>; models: ChildModels }> {
 	const inherited = process.env[CHILD_MODELS_ENV];
 	if (!ctx.model && inherited === undefined) throw new Error("No session model selected for child routing");
-	const preset = ctx.model ? PRESETS.get(ctx.model.provider) : undefined;
+	const preset = ctx.model ? PROVIDERS.get(ctx.model.provider)?.children : undefined;
 	const models = inherited !== undefined
 		? inheritedModels(inherited)
 		: preset ?? await sessionModels(ctx, allowPrompt);

@@ -20,7 +20,7 @@ const ANTHROPIC: ChildModels = {
 const CODEX: ChildModels = {
 	cheap: "openai-codex/gpt-6-luna",
 	balanced: "openai-codex/gpt-6.1-terra",
-	strongest: "openai-codex/gpt-6.2-sol",
+	strongest: "openai-codex/gpt-6.1-sol",
 };
 const TOKENSBD: ChildModels = {
 	cheap: "tokensbd/claude-haiku-5-5",

@@ -8,19 +8,8 @@ import type { QuotaProvider, QuotaSnapshot } from "./subscription-usage.mts";
 type RequestMeta = { sessionId: string; parentSessionId?: string; cwd: string; source: string; thinking: string };
 type RequestMessage = Pick<AssistantMessage, "timestamp" | "provider" | "model" | "stopReason" | "usage" | "errorMessage">;
 
-type ErrorKind = "quota" | "rate_limit" | "auth" | "context" | "server" | "aborted" | "error" | null;
-
-export function classifyError(stopReason: string, errorMessage?: string): ErrorKind {
-  if (stopReason === "aborted") return "aborted";
-  if (stopReason !== "error") return null;
-  const message = errorMessage ?? "";
-  if (/quota|insufficient[_\s-]+credits|billing|usage limit/i.test(message)) return "quota";
-  if (/rate[_\s-]*limit|too many requests|\b429\b/i.test(message)) return "rate_limit";
-  if (/auth|unauthorized|forbidden|api[_\s-]*key|\b40[13]\b/i.test(message)) return "auth";
-  if (/context|too many tokens|maximum token/i.test(message)) return "context";
-  if (/server|overloaded|\b5\d\d\b/i.test(message)) return "server";
-  return "error";
-}
+export { classifyError } from "./provider-errors.ts";
+import { classifyError } from "./provider-errors.ts";
 
 export class UsageHistory {
   private readonly db: DatabaseSync;
