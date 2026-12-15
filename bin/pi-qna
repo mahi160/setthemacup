@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Quick Q&A with pi (haiku, web-access + claude extension)
+# Quick Q&A with pi (Gemini Flash, without Orca pinning)
 # Used by tmux binding M-o
 
 set -euo pipefail
 
-# Run pi with haiku + web-access + claude extension
+# Keep explicit lightweight selection; unavailable models fail rather than falling back.
 pi \
+  --orca-off \
   --model gemini-flash-latest
