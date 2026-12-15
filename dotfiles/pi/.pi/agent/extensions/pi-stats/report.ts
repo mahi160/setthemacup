@@ -126,12 +126,30 @@ function modelPanel(db: DatabaseSync, since: number, until: number, title: strin
   return `<section class="model-usage"><h2>Models · ${title}</h2><p>Provider → family → version. Usage is attributed to the last model recorded per prompt; compactions are excluded.</p>${groups || "<p>No model usage recorded yet.</p>"}</section>`;
 }
 
+export function workflowCacheUsage(db: DatabaseSync, since: number, until: number) {
+  return db.prepare(`SELECT source, provider, COUNT(*) AS requests,
+    SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite
+    FROM requests WHERE timestamp >= ? AND timestamp <= ?
+    GROUP BY source, provider ORDER BY source, provider`).all(since, until).map(row => ({
+      source: String(row.source), provider: String(row.provider), requests: Number(row.requests),
+      input: Number(row.input), output: Number(row.output), cacheRead: Number(row.cacheRead), cacheWrite: Number(row.cacheWrite),
+    }));
+}
+
 function historyPanels(db: DatabaseSync, since: number, now: number, hasRequests: boolean, hasQuota: boolean): string {
   const coverage = (table: string, column: string) => {
     const row = db.prepare(`SELECT MIN(${column}) AS earliest FROM ${table} WHERE ${column} <= ?`).get(now) as { earliest: number | null };
     return row.earliest === null ? "No history recorded yet." : `History recorded since ${esc(new Date(row.earliest).toLocaleString())}.`;
   };
   const table = (name: string, headers: string[], rows: string) => `<div class="table-scroll" tabindex="0" role="region" aria-label="${name}"><table><thead><tr>${headers.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const workflows = hasRequests ? workflowCacheUsage(db, since, now) : [];
+  const workflowRows = workflows.map(r => {
+    const denominator = r.input + r.cacheRead + r.cacheWrite;
+    const ratio = denominator ? `${(100 * r.cacheRead / denominator).toFixed(1)}%` : "—";
+    return `<tr><th scope="row">${esc(r.source)}</th>${[
+      r.provider, r.requests, tokens(r.input), tokens(r.cacheWrite), tokens(r.cacheRead), tokens(r.output), ratio,
+    ].map(value => `<td>${esc(value)}</td>`).join("")}</tr>`;
+  }).join("");
   const requests = hasRequests ? db.prepare(`SELECT cwd, provider, model, thinking, source, COUNT(*) AS count,
     SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite, SUM(cost) AS cost
     FROM requests WHERE timestamp >= ? AND timestamp <= ?
@@ -149,6 +167,7 @@ function historyPanels(db: DatabaseSync, since: number, now: number, hasRequests
   const quotaHeaders = ["Provider", "Window", "Remaining", "Observed"];
   return `<section class="history-panel"><h2>Request history</h2><p>${hasRequests ? coverage("requests", "timestamp") : "No history recorded yet."} Request history can overlap prompt totals above and is not added to them. API cost is not subscription allowance.</p>
     ${requestRows ? table("Request history", ["Project", "Provider", "Model", "Thinking", "Source", "Requests", "Input", "Output", "Cache read", "Cache write", "API cost"], requestRows) : "<p>No requests recorded for this period.</p>"}
+    <h2>Workflow cache efficiency</h2><p>Each request is counted once. Cache reuse = cache read / (input + cache read + cache write). Reported cache tokens are not billed savings; missing upstream metrics may appear as zero.</p>${workflowRows ? table("Workflow cache efficiency", ["Workflow", "Provider", "Requests", "Input", "Cache write", "Cache read", "Output", "Cache reuse"], workflowRows) : "<p>No workflow requests recorded for this period.</p>"}
     <h2>Recent request failures <small>Latest 8</small></h2>${failures.length ? table("Recent request failures", ["Observed", "Provider", "Model", "Failure"], failures.map((r) => `<tr><th scope="row">${esc(new Date(Number(r.timestamp)).toLocaleString())}</th><td>${esc(r.provider)}</td><td>${esc(r.model)}</td><td>${esc(r.error_kind)}</td></tr>`).join("")) : "<p>No request failures recorded for this period.</p>"}</section>
     <section class="history-panel"><h2>Subscription observations</h2><p>${hasQuota ? coverage("quota", "fetched_at") : "No history recorded yet."} Remaining percentages are observed snapshots, not an exact reset time or usage across resets.</p>
     ${quota.length ? table("Latest subscription observations", quotaHeaders, quotaRows(quota)) : "<p>No subscription observations recorded for this period.</p>"}
