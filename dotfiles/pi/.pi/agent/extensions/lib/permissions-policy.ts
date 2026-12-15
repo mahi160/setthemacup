@@ -8,7 +8,7 @@ import { readlinkSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
-// Regex checks against the resolved absolute path. Never readable, never written.
+// Sensitive paths require approval even inside writable roots.
 const SECURE_PATTERNS: RegExp[] = [
 	/\.ssh(\/|$)/,
 	/\.aws(\/|$)/,
@@ -16,6 +16,8 @@ const SECURE_PATTERNS: RegExp[] = [
 	/\.kube(\/|$)/,
 	/\.docker\/config\.json$/,
 	/(^|\/)\.env(\..*)?$/,
+	/(^|\/)private\.env$/,
+	/(^|\/)\.config\/setthemacup(\/|$)/,
 	/(^|\/)id_rsa\b/,
 	/(^|\/)id_ed25519\b/,
 	/\.pem$/,
@@ -27,6 +29,8 @@ const SECURE_PATTERNS: RegExp[] = [
 	/(^|\/)secrets?\./i,
 	/(^|\/)\.git-credentials$/,
 	/(^|\/)\.pi\/agent\/(mcp-)?auth\.json$/,
+	/(^|\/)\.pi\/agent\/(sessions|usage-history|usage-backups|secrets)(\/|$)/,
+	/(^|\/)\.pi\/agent\/(pi-stats|stats)\.db(?:-(?:wal|shm))?$/,
 ];
 
 // Every non-flag arg is written/deleted.
@@ -69,7 +73,7 @@ function isInside(p: string, root: string): boolean {
 }
 
 export function isSecurePath(resolved: string): boolean {
-	return SECURE_PATTERNS.some((re) => re.test(resolved));
+	return isInside(resolved, realPath(join(homedir(), ".config/setthemacup"))) || SECURE_PATTERNS.some((re) => re.test(resolved));
 }
 
 // ~/.pi is a stow symlink, so match both the link path and its real target.
@@ -231,17 +235,19 @@ export function findAlwaysAsk(command: string, startCwd: string): string | undef
 	return undefined;
 }
 
-// Rough path-token extraction: whitespace-split, strip quotes and redirect prefixes (2>/dev/null), keep every non-flag token (bare `.env` too).
-function extractPathTokens(command: string): string[] {
-	return command
-		.split(/\s+/)
-		.map((t) => t.replace(/^\d*(>>?|<>?)&?/, "").replace(/^['"]|['"]$/g, ""))
-		.filter((t) => t.length > 0 && !t.startsWith("-") && !/^https?:\/\//.test(t));
+/** Secure paths a bash command touches, using the same segments as write checks. */
+export function findSecureTargets(command: string, startCwd: string): string[] {
+	const targets = extractWriteTargets(command, startCwd);
+	let cwd = startCwd;
+	for (const { words, redirects } of parseSegments(command)) {
+		targets.push(...[...words, ...redirects].filter(t => !t.startsWith("-") && !/^https?:\/\//.test(t)).map(t => resolvePath(t, cwd)));
+		if (words[0] === "cd") cwd = resolvePath(words[1] ?? "~", cwd);
+	}
+	return [...new Set(targets.filter(isSecurePath))];
 }
 
-/** First secure path a bash command touches, resolved against cwd. */
 export function findSecureTarget(command: string, cwd: string): string | undefined {
-	return extractPathTokens(command).map((t) => resolvePath(t, cwd)).find(isSecurePath);
+	return findSecureTargets(command, cwd)[0];
 }
 
 export type Access = "allow" | "ask" | "block";

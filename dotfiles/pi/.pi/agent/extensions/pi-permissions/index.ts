@@ -19,7 +19,7 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { accessDecision, extractWriteTargets, findAlwaysAsk, findSecureTarget, isSecurePath, isWritable, resolvePath } from "../lib/permissions-policy.ts";
+import { accessDecision, extractWriteTargets, findAlwaysAsk, findSecureTargets, isSecurePath, isWritable, resolvePath } from "../lib/permissions-policy.ts";
 
 const LOG_FILE = join(getAgentDir(), "permissions.log");
 
@@ -151,29 +151,34 @@ export default function (pi: ExtensionAPI) {
 		if (event.toolName === "bash" && typeof input.command === "string") {
 			const command = input.command;
 
-			const securedHit = findSecureTarget(command, ctx.cwd);
-			if (securedHit) return askSecure(securedHit, `bash ${securedHit}`, ctx);
+			for (const target of findSecureTargets(command, ctx.cwd)) {
+				const decision = await askSecure(target, `bash ${target}`, ctx);
+				if (decision) return decision;
+			}
 
 			const risky = findAlwaysAsk(command, ctx.cwd);
 			if (risky) {
 				const reason = `Destructive or remote command: ${risky}`;
 				if (auto) {
-					logDecision("auto", ctx.cwd, command);
+					logDecision("auto", ctx.cwd, "destructive shell operation");
 					if (ctx.hasUI) ctx.ui.notify(`auto-allowed: ${risky}`, "warning");
-					return undefined;
-				}
-				if (!ctx.hasUI) {
-					logDecision("blocked", ctx.cwd, command);
+				} else if (!ctx.hasUI) {
+					logDecision("blocked", ctx.cwd, "destructive shell operation");
 					return { block: true, reason: `${reason} (no UI to confirm)` };
+				} else {
+					const choice = await ctx.ui.select(`Allow command?\n${risky}\n\n${clip(command)}`, [YES, NO]);
+					logDecision(choice === YES ? "allowed" : "denied", ctx.cwd, "destructive shell operation");
+					if (choice !== YES) return { block: true, reason: `${reason} (denied by user)` };
 				}
-				const choice = await ctx.ui.select(`Allow command?\n${risky}\n\n${clip(command)}`, [YES, NO]);
-				logDecision(choice === YES ? "allowed" : "denied", ctx.cwd, command);
-				return choice === YES ? undefined : { block: true, reason: `${reason} (denied by user)` };
 			}
 
 			// ponytail: parses direct verbs only; writes via bash -c, scripts, git -C, npm --prefix pass unchecked
-			const outsideHit = extractWriteTargets(command, ctx.cwd).find((p) => !isWritable(p, ctx.cwd));
-			return outsideHit ? askWrite(outsideHit, command, ctx) : undefined;
+			for (const target of new Set(extractWriteTargets(command, ctx.cwd))) {
+				if (isWritable(target, ctx.cwd) || isSecurePath(target)) continue;
+				const decision = await askWrite(target, `bash ${target}`, ctx);
+				if (decision) return decision;
+			}
+			return undefined;
 		}
 
 		return undefined;
