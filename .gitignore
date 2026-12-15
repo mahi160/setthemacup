@@ -19,13 +19,6 @@ dotfiles/pi/.pi/*/auth*
 **/.pi/agent/crashes.json
 **/.pi/web-search-cache/
 
-# PI stats database
-dotfiles/pi/.pi/agent/stats.db-wal
-dotfiles/pi/.pi/agent/stats.db-shm
-dotfiles/pi/.pi/agent/stats.db
-
-# PI run history
-dotfiles/pi/.pi/agent/run-history.jsonl
 **/.pi/agent/*.log
 
 # pi-subagents chain/run artifacts
