@@ -39,6 +39,7 @@ export interface RunOptions {
 	source?: string;
 	parentSessionId?: string;
 	tools?: string; // omit for full default tool access
+	skipMcpAndSkills?: boolean;
 	signal?: AbortSignal;
 	onLog: (line: string) => void;
 	onTool: (label: string) => void; // "" clears the current-tool display
@@ -136,6 +137,7 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 			"--model",
 			`${opts.model}:${opts.thinking}`,
 			...(opts.tools ? ["--tools", opts.tools] : []),
+			...(opts.skipMcpAndSkills ? ["--no-mcp", "--no-skills"] : []),
 		];
 		const child = spawn("pi", args, {
 			cwd: opts.cwd,
@@ -151,6 +153,7 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 		let settled = false;
 		const textAcc = { value: "" };
 		const usage = emptyUsage();
+		let lastError: string | undefined;
 
 		const send = (obj: Record<string, unknown>) => {
 			child.stdin.write(`${JSON.stringify(obj)}\n`);
@@ -191,6 +194,8 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 				case "response": {
 					if (data.command === "prompt" && data.success === false) {
 						finish({ text: "", error: String(data.error ?? "prompt rejected") });
+					} else if (data.command === "prompt" && data.success === true && data.data && typeof data.data === "object" && "disposition" in data.data && data.data.disposition === "handled") {
+						finish({ text: "", error: "prompt was handled without starting a child run" });
 					} else if (data.command === "get_last_assistant_text") {
 						const text = (data.data as { text: string | null } | undefined)?.text ?? "";
 						finish({ text });
@@ -238,8 +243,9 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 						| { role?: string; stopReason?: string; errorMessage?: string; usage?: Usage }
 						| undefined;
 					if (msg?.role === "assistant" && msg.usage) addUsage(usage, msg.usage);
-					if (msg?.role === "assistant" && msg.stopReason === "error") {
-						finish({ text: "", error: msg.errorMessage ?? "model call failed" });
+					if (msg?.role === "assistant") {
+						lastError = msg.stopReason === "error" ? msg.errorMessage ?? "model call failed"
+							: msg.stopReason === "aborted" ? "child run aborted" : undefined;
 					}
 					break;
 				}
@@ -250,7 +256,8 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 					opts.onTool("");
 					break;
 				case "agent_settled":
-					send({ id: "final", type: "get_last_assistant_text" });
+					if (data.aborted || lastError) finish({ text: "", error: lastError ?? "child run aborted" });
+					else send({ id: "final", type: "get_last_assistant_text" });
 					break;
 				case "extension_error":
 					opts.onLog(`[error] ${(data as { error?: string }).error ?? ""}`);
