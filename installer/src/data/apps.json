@@ -19,16 +19,20 @@
     {"name":"terminal-notifier","category":"System","desc":"Notifications from pi"},
     {"name":"mole","category":"System","desc":"Disk analyzer + app uninstaller (`mo analyze`, `mo uninstall`) — run by hand"},
     {"name":"openfortivpn","category":"System","desc":"FortiGate VPN with SAML/SSO (`vpn`)"},
+    {"name":"strongswan","category":"System","desc":"IPsec IKEv2 for FortiGate SAML gateways (`vpn`)"},
     {"name":"mpv","category":"Inbox","desc":"Media player based on MPlayer and mplayer2"},
     {"name":"pkgconf","category":"Inbox","desc":"Package compiler and linker metadata toolkit"},
     {"name":"kind","category":"Inbox","desc":"Run local Kubernetes cluster in Docker"},
     {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"},
     {"name":"actionlint","category":"Inbox","desc":"Static checker for GitHub Actions workflow files"},
-    {"name":"uv","category":"Inbox","desc":"Extremely fast Python package installer and resolver, written in Rust"},
+    {"name":"uv","category":"System","desc":"Python environments; runs the `vpn` DNS helper"},
     {"name":"espeak-ng","category":"Inbox","desc":"Speech synthesizer that supports more than hundred languages and accents"},
     {"name":"emscripten","category":"Inbox","desc":"LLVM bytecode to JavaScript compiler"},
     {"name":"ghidra","category":"Inbox","desc":"Multi-platform software reverse engineering framework"},
-    {"name":"git-filter-repo","category":"Inbox","desc":"Quickly rewrite git repository history"}
+    {"name":"git-filter-repo","category":"Inbox","desc":"Quickly rewrite git repository history"},
+    {"name":"gitleaks","category":"Inbox","desc":"Audit git repos for secrets"},
+    {"name":"int128/kubelogin/kubelogin","category":"Inbox","desc":"A kubectl plugin for Kubernetes OpenID Connect authentication"},
+    {"name":"kubernetes-cli","category":"Inbox","desc":"Kubernetes command-line interface"}
   ],
   "casks": [
     {"name":"ghostty","category":"Terminal","desc":"Terminal"},
@@ -56,6 +60,7 @@
     {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
     {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
     {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"},
-    {"name":"font-monaspace-nf","category":"Inbox","desc":"Monaspace coding typefaces patched with Nerd Fonts icons"}
+    {"name":"font-monaspace-nf","category":"Inbox","desc":"Monaspace coding typefaces patched with Nerd Fonts icons"},
+    {"name":"affinity","category":"Inbox","desc":"Image editing and design software"}
   ]
 }
