@@ -63,6 +63,8 @@
 # holding secrets are 0600 and deleted after loading.
 # Runtime files (log, name, pid, charon.log) live in $TMPDIR/setthemacup-vpn.
 
+# tunnel_once / ipsec_once run through connect_loop's argument; shellcheck can't follow that
+# shellcheck disable=SC2329
 set -euo pipefail
 
 OS="$(uname -s)"
@@ -879,9 +881,7 @@ connect() {
   echo "Runs in the background and reconnects after sleep. 'vpn status' shows it; 'vpn stop' disconnects."
 }
 
-# One group, parsed whole before it runs: the root side lives for hours, and bash would
-# otherwise read on from its old offset if this file changes (git pull, setup) meanwhile
-{
+main() {
 case "${1:-}" in
   --run) shift; root_main "$@" ;;
   --run-ipsec) shift; ipsec_main "$@" ;;
@@ -898,5 +898,9 @@ case "${1:-}" in
     connect "$@"
     ;;
 esac
+# Exit here: the root side lives for hours, and bash would otherwise read on from its old
+# offset if this file changes (git pull, setup) meanwhile
 exit
 }
+
+main "$@"
