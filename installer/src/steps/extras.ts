@@ -141,12 +141,8 @@ export const extras: Step = {
 
     await ctx.task('Menu bar (VPN, caffeinate)', async () => {
       const compiled = await swift.compile(ctx, 'menubar');
-      const reloaded = await launchd.install(ctx, menubar(ctx));
-      // A new binary under an unchanged plist: restart the running copy
-      if (compiled && !reloaded) {
-        await ctx.sh.run('launchctl', ['kickstart', '-k', `gui/${process.getuid?.() ?? 501}/${launchd.LABEL_PREFIX}.menubar`]);
-      }
-      return compiled || reloaded ? 'updated' : 'up to date';
+      // A new binary: reload so the running copy restarts (kickstart -k left it stopped)
+      return (await launchd.install(ctx, menubar(ctx), compiled)) ? 'updated' : 'up to date';
     });
 
     await ctx.task('SMB auto-mount', async () => {

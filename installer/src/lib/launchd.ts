@@ -58,13 +58,14 @@ export const plistPath = (ctx: Ctx, label: string) => join(ctx.home, 'Library/La
 
 const domain = () => `gui/${process.getuid?.() ?? 501}`;
 
-/** Write the agent and (re)load it when it changed or isn't loaded. Returns true if anything changed. */
-export async function install(ctx: Ctx, agent: Agent): Promise<boolean> {
+/** Write the agent and (re)load it when it changed, isn't loaded, or `reload` is set (a new
+ * binary under an unchanged plist). Returns true if it was (re)loaded. */
+export async function install(ctx: Ctx, agent: Agent, reload = false): Promise<boolean> {
   const label = `${LABEL_PREFIX}.${agent.name}`;
   const path = plistPath(ctx, label);
   const changed = writeFile(ctx, path, plist(agent)) !== 'unchanged';
   const loaded = await ctx.sh.ok('launchctl', ['print', `${domain()}/${label}`]);
-  if (!changed && loaded) return false;
+  if (!changed && loaded && !reload) return false;
   if (loaded) await ctx.sh.run('launchctl', ['bootout', `${domain()}/${label}`], { allowFail: true });
   await ctx.sh.run('launchctl', ['bootstrap', domain(), path]);
   return true;
