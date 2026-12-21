@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>Connecting to VPN…</title>
+<script>if (location.search) history.replaceState(null, '', location.pathname)</script>
+<style>
+  body {
+    margin: 0; min-height: 100svh; display: grid; place-items: center;
+    background: radial-gradient(ellipse at 50% 43%, #23234b, #101024 67%);
+    color: #faf5eb; text-align: center; font: 1rem system-ui, sans-serif;
+  }
+  main { padding: 2rem 0; }
+  svg { display: block; width: min(94vw, 32rem); margin: 0 auto 1rem; }
+  h1 { font: 800 clamp(2rem, 9vw, 3.5rem)/1.1 ui-rounded, system-ui; letter-spacing: -.025em; margin: .55rem 0 1rem; }
+  .label, small { font: 600 .8rem ui-monospace, monospace; }
+  .label { color: #7cf3cb; letter-spacing: .15em; text-transform: uppercase; }
+  small { color: #c8c6e4; }
+  .timer { width: 13rem; height: 4px; background: #393659; margin: 1.3rem auto 0; }
+  .timer::before { content: ''; display: block; height: 100%; background: #7cf3cb; transform-origin: left; }
+  .done .timer, .done .fire { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ship { animation: float 1.5s ease-in-out infinite alternate; }
+    .fire { animation: flicker .14s steps(2) infinite alternate; }
+    .stars { animation: drift 2s linear infinite; }
+    .timer::before { animation: drain 5s linear forwards; }
+    .done svg * { animation-play-state: paused; }
+  }
+  @keyframes float { to { transform: translateY(-3px); } }
+  @keyframes flicker { to { transform: translateX(-4px); } }
+  @keyframes drift { to { transform: translateX(-104px); } }
+  @keyframes drain { to { transform: scaleX(0); } }
+</style>
+<main>
+  <svg viewBox="0 0 104 48" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="stars">
+      <g id="sky">
+        <path fill="#8683ca" d="M9 16h5v1H9zM82 8h9v1h-9zM25 4h2v1h-2zM6 35h9v1H6zM90 29h5v1h-5zM32 42h5v1h-5zM67 45h2v1h-2zM1 24h1v1H1z"/>
+        <path fill="#ffdb82" d="M24 11h1v5h-1zM22 13h5v1h-5zM85 36h1v5h-1zM83 38h5v1h-5zM73 3h1v1h-1zM18 40h1v1h-1z"/>
+      </g>
+      <use href="#sky" x="104"/>
+    </g>
+    <g class="ship">
+      <!-- A tiny space courier riding the VPN rocket. -->
+      <g class="fire">
+        <path fill="#fc6749" d="M41 26H23v2h5v2H14v2h12v2h-4v2h19z"/>
+        <path fill="#ffda72" d="M41 28H30v2h-6v2h7v2h10z"/>
+      </g>
+      <path fill="#9885ef" d="M51 26l-7-6H33l5 8v6l-5 8h11l7-6z"/>
+      <path fill="#7cf3cb" d="M40 25h27v2h5v2h4v4h-4v2h-5v2H40z"/>
+      <path fill="#359faa" d="M40 34h29v2h-3v1H40zM39 25h4v12h-4z"/>
+      <path fill="#fff3d5" d="M45 26h20v2H45z"/>
+      <path fill="#13132b" d="M45 8h4l5 5h6l5-5h4v16h-2v3H47v-3h-2z"/>
+      <path fill="#ffbb65" d="M47 10l5 5h10l5-5v13h-2v2H49v-2h-2z"/>
+      <path fill="#fff3d5" d="M52 21h11v4H52zM47 25h5v4h-5zM61 25h5v4h-5z"/>
+      <path fill="#18152a" d="M52 18h2v3h-2zM62 18h2v3h-2zM57 21h2v2h-2z"/>
+      <path fill="#f58a65" d="M48 21h3v1h-3zM64 21h3v1h-3zM55 15h2v3h-2zM59 15h2v3h-2z"/>
+    </g>
+  </svg>
+  <div class="label">✓ VPN login accepted</div>
+  <h1>Into the tunnel…</h1>
+  <small>This tab closes in <span>5</span>s</small>
+  <div class="timer" aria-hidden="true"></div>
+</main>
+<script>
+  const seconds = document.querySelector('span');
+  for (let i = 1; i < 5; i++) setTimeout(() => seconds.textContent = 5 - i, i * 1000);
+  setTimeout(() => {
+    document.body.classList.add('done');
+    document.title = document.querySelector('h1').textContent = 'Login complete';
+    document.querySelector('small').textContent = 'You can close this tab.';
+    window.close();
+  }, 5000);
+</script>
+</html>

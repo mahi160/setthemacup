@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# vpn — connect to a FortiGate VPN with SAML/SSO via openfortivpn, in the background.
-# Runs on macOS and on Linux with systemd-resolved (Ubuntu).
+# vpn — connect to a FortiGate VPN with SAML/SSO, in the background: SSL-VPN gateways via
+# openfortivpn, IPsec IKEv2 gateways via strongSwan.
+# Runs on macOS and on Linux with systemd-resolved (Ubuntu 20.04+).
 #
 # Usage:
 #   vpn            pick a gateway with fzf
@@ -9,11 +10,23 @@
 #   vpn [<name>] -a, --stay-awake   also keep the Mac awake (lid closed too) while connected
 #   vpn status     show the connection
 #   vpn stop       disconnect
+#   vpn psk [<service>]   store the IKE pre-shared key for ipsec gateways (paste it)
 #
 # Gateways: ~/.config/setthemacup/vpn-gateways (private repo), one per line:
 #   <name> <host:port> [routes=<cidr>,...] [domains=<domain>,...] [default]
+#          [ipsec dns=<ip>,... psk=<service>]
 # routes=  split tunnel: only these networks use the VPN (gateway routes ignored)
 # domains= extra domains to resolve through the VPN's DNS
+# ipsec    IPsec IKEv2 gateway; <port> is its SAML port (FortiGate auth-ike-saml-port)
+# dns=     ipsec: DNS servers for domains= (strongSwan doesn't ask the gateway for them)
+# Split gateways with a <brand>.net domain also send <brand>.<every TLD> (example.com,
+# .eu, .in, ...) through a local DNS helper (installer/vpn_dns.py): it asks the VPN's DNS
+# and routes each IPv4 answer through the tunnel before returning it (no AAAA, so no IPv6
+# bypass). Routed hosts are re-routed after a reconnect and whenever their route goes
+# missing, and the DNS cache is flushed once the helper is ready.
+# psk=     ipsec: name of the stored pre-shared key (default setthemacup-vpn-psk), for
+#          gateways with different keys. `vpn psk <service>` stores it: macOS Keychain
+#          (generic password, that service), Linux ~/.config/setthemacup/<service> (0600)
 #
 # How it works:
 #   1. You pick a gateway; sudo starts this same script as root in the background (`--run`).
@@ -31,19 +44,37 @@
 #      openfortivpn's --persistent can't do this: its SAML session id is single-use.
 #   5. `vpn stop` sends TERM to the root side; it forwards it to openfortivpn, which logs
 #      out. On exit the root side restores DNS (and sleep, with --stay-awake).
-# Runtime files (log, name, pid) live in $TMPDIR/setthemacup-vpn.
+#
+# ipsec gateways (`--run-ipsec`): FortiClient's IKEv2 SAML flow, reproduced with strongSwan
+# (observed behavior, not a Fortinet spec; see github.com/quincampoix/fortigate-saml-vpn):
+#   1. The root side starts its own charon and POSTs a random UID to
+#      https://<host:port>/saml_login; the reply holds the browser login URL.
+#   2. After the SSO login the gateway redirects to 127.0.0.1:8020/?tokenid=...
+#   3. IKEv2: the gateway proves the PSK, we answer EAP (MSCHAPv2) with the UID as
+#      identity and the tokenid as secret. The child SA asks only for routes=, so the
+#      tunnel is split even when the gateway pushes a full tunnel.
+#   4. DNS as in step 3 above. The SA is polled; when it drops (DPD after sleep or a
+#      network change) it reconnects like step 4 above, with a fresh SAML login.
+# macOS uses the kernel's IPsec (utun interface). Linux uses charon's kernel-libipsec: ESP
+# in user space over a TUN interface (ipsec0), so it needs no XFRM interface support and
+# DNS can go to that link. The root side runs its own charon with its own config, so a
+# system charon (Ubuntu's strongswan-starter) must not run: `vpn` refuses to start then.
+# The PSK goes to the root side through a 0600 file it deletes at once; swanctl configs
+# holding secrets are 0600 and deleted after loading.
+# Runtime files (log, name, pid, charon.log) live in $TMPDIR/setthemacup-vpn.
 
 set -euo pipefail
 
 OS="$(uname -s)"
+DNS_PY='' DNS_HELPER='' DNS_PID='' CONNECTION=''
 
 DNS_KEY="State:/Network/Service/setthemacup-vpn/DNS"
 BACKUP_KEY="State:/Network/setthemacup-vpn/SetupDNS"
 
-# ppp interface from the openfortivpn log
+# Tunnel interface from the log (openfortivpn: ppp; ipsec: utun on macOS, ipsec0 on Linux)
 tunnel_if() {
   local i
-  i="$(sed -nE 's/.*Interface (ppp[0-9]+) is UP.*/\1/p' "$1" | tail -1)"
+  i="$(sed -nE 's/.*Interface ((ppp|utun|ipsec)[0-9]+) is UP.*/\1/p' "$1" | tail -1)"
   echo "${i:-ppp0}"
 }
 
@@ -98,29 +129,68 @@ EOF
 
 # Linux: per-link DNS in systemd-resolved; full tunnel ($3=1) routes every lookup there
 dns_resolved() {
-  local ifname
+  local ifname servers domains
   ifname="$(tunnel_if "$LOG")"
-  resolvectl dns "$ifname" $1
+  read -ra servers <<<"$1"
+  read -ra domains <<<"$2"
+  resolvectl dns "$ifname" "${servers[@]}"
   if [[ $3 == 1 ]]; then
-    resolvectl domain "$ifname" '~.' $2
+    resolvectl domain "$ifname" '~.' ${domains[@]+"${domains[@]}"}
     resolvectl default-route "$ifname" yes
   else
-    resolvectl domain "$ifname" $2
+    resolvectl domain "$ifname" ${domains[@]+"${domains[@]}"}
     resolvectl default-route "$ifname" no
   fi
 }
 
+# (grep -q on a pipe can fail under pipefail when the writer gets SIGPIPE: use <<<)
 full_tunnel() {
   if [[ $OS == Linux ]]; then
-    ip route get 1.1.1.1 2>/dev/null | grep -q 'dev ppp'
+    grep -q 'dev ppp' <<<"$(ip route get 1.1.1.1 2>/dev/null || true)"
   else
-    route -n get default 2>/dev/null | grep -q 'interface: ppp'
+    grep -q 'interface: ppp' <<<"$(route -n get default 2>/dev/null || true)"
   fi
 }
+
+# The helper registers only matching zones. Leave other resolvers (including
+# Tailscale) alone: forwarding to another system DNS proxy can create a loop.
+region_dns() {
+  local ns=$1 iface=$2 i server routed
+  [[ -n $ns && $iface =~ ^(utun|ppp|ipsec)[0-9]+$ ]] || return 1
+  for server in $ns; do
+    [[ $(route_if "$server") == "$iface" ]] || { echo 'vpn: DNS server outside tunnel'; return 1; }
+  done
+  # Hosts routed before a reconnect: answers cached during the drop never reach the helper
+  routed="$(sed -nE 's/^vpn: routed ([0-9.]+)$/\1/p' "$LOG" | sort -u | tr '\n' ' ')"
+  "$DNS_PY" -I "$DNS_HELPER" "$iface" "$DOMAINS" "$ns" "${SWANCTL:-}" "$DNS_KEY" "${GATEWAY%:*}" "$routed" <<<"$CONNECTION" &
+  DNS_PID=$!
+  for ((i = 0; i < 300; i++)); do
+    kill -0 "$DNS_PID" 2>/dev/null || return 1
+    if grep -qx "vpn: resolver ready $DNS_PID" "$LOG"; then
+      # Answers cached before the tunnel (or during a drop) would skip the helper
+      if [[ $OS == Darwin ]]; then
+        dscacheutil -flushcache || true
+        killall -HUP mDNSResponder 2>/dev/null || true
+      else
+        resolvectl flush-caches 2>/dev/null || true
+      fi
+      echo 'vpn: DNS → all regions'
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+resolver_alive() { [[ -z $DNS_PID ]] || kill -0 "$DNS_PID" 2>/dev/null; }
 
 dns_up() {
   local ns="" suffix="" n full=0
   for n in $(log_list ns); do [[ $n == 0.0.0.0 ]] || ns+="$n "; done
+  if [[ -n $DNS_PY ]]; then
+    region_dns "$ns" "$(tunnel_if "$LOG")"
+    return
+  fi
   for n in $(log_list ns_suffix); do [[ $n == "(null)" ]] || suffix+="$n "; done
   suffix+="$DOMAINS"
   [[ -n $ns ]] || { echo "vpn: no DNS servers in openfortivpn output; DNS unchanged"; return 0; }
@@ -142,11 +212,20 @@ dns_up() {
 }
 
 dns_down() {
-  [[ $OS == Darwin ]] || return 0
-  scutil <<<"remove $DNS_KEY" >/dev/null 2>&1 || true
-  [[ -n $PRIMARY ]] || return 0
+  if [[ $OS == Darwin ]]; then
+    scutil <<<"remove $DNS_KEY" >/dev/null 2>&1 || true
+    if [[ -n $PRIMARY ]]; then restore_primary_dns; fi
+  fi
+  if [[ -n $DNS_PID ]]; then
+    kill -TERM "$DNS_PID" 2>/dev/null || true
+    wait "$DNS_PID" || true
+    DNS_PID=''
+  fi
+}
+
+restore_primary_dns() {
   # Empty backup = no manual DNS before; removing Setup: falls back to DHCP DNS
-  if scutil <<<"show $BACKUP_KEY" | grep -q ServerAddresses; then
+  if grep -q ServerAddresses <<<"$(scutil <<<"show $BACKUP_KEY")"; then
     scutil <<<"d.init
 get $BACKUP_KEY
 set Setup:/Network/Service/$PRIMARY/DNS" || true
@@ -180,18 +259,28 @@ net_up() {
   fi
 }
 
-# Reconnects have no user side, so open the SAML page in the user's GUI session
+# Reconnects have no user side, so open the SAML page in the user's GUI session. Linux:
+# the user side passed its DISPLAY / WAYLAND_DISPLAY / D-Bus variables (gui_env)
+open_url() {
+  [[ -n ${SUDO_UID:-} ]] || return 0
+  if [[ $OS == Darwin ]]; then
+    launchctl asuser "$SUDO_UID" sudo -u "#$SUDO_UID" open "$1" || true
+  elif command -v xdg-open >/dev/null && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+    sudo -u "#$SUDO_UID" --preserve-env=DISPLAY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS \
+      xdg-open "$1" >/dev/null 2>&1 </dev/null &
+  fi
+}
+
 open_login() {
   local url="https://$GATEWAY/remote/saml/start?redirect=1"
   echo "vpn: login at $url"
-  [[ $OS == Darwin && -n ${SUDO_UID:-} ]] || return 0
-  launchctl asuser "$SUDO_UID" sudo -u "#$SUDO_UID" open "$url" || true
+  open_url "$url"
 }
 
 stay_awake() {
   [[ $AWAKE == 1 && $OS == Darwin ]] || { AWAKE=0; return 0; }
   # Already disabled by the user: leave it alone, including on exit
-  if pmset -g | grep -qE 'SleepDisabled[[:space:]]+1'; then AWAKE=0; return 0; fi
+  if grep -qE 'SleepDisabled[[:space:]]+1' <<<"$(pmset -g)"; then AWAKE=0; return 0; fi
   pmset -a disablesleep 1
   echo "vpn: sleep disabled while connected (closing the lid won't sleep)"
 }
@@ -207,13 +296,13 @@ root_cleanup() {
 # One openfortivpn run; sets UP=1 once the tunnel is up. 0: it stayed up for a minute
 # or more, then dropped. 1: it never came up, or dropped quickly (the caller backs off).
 tunnel_once() {
-  local flags="--saml-login" ups up_at
+  local flags=(--saml-login) ups up_at
   # Split tunnels skip the gateway's routes
-  [[ -z $ROUTES ]] || flags+=" --set-routes=0"
-  [[ $OS != Linux ]] || flags+=" --no-dns"
+  [[ -z $ROUTES ]] || flags+=(--set-routes=0)
+  [[ $OS != Linux && -z $DNS_PY ]] || flags+=(--no-dns)
   # The log keeps every run; only a new "Tunnel is up" counts
   ups="$(grep -c 'Tunnel is up' "$LOG" || true)"
-  "$OFV" "$GATEWAY" $flags </dev/null &
+  "$OFV" "$GATEWAY" "${flags[@]}" </dev/null &
   OFPID=$!
   # TERM between the fork and OFPID=$! signalled the previous run
   [[ -z $STOPPING ]] || kill -TERM "$OFPID" 2>/dev/null || true
@@ -228,11 +317,21 @@ tunnel_once() {
   done
 
   add_routes
-  dns_up || echo "vpn: DNS setup failed"
+  if ! dns_up; then
+    echo 'vpn: DNS setup failed'
+    kill -TERM "$OFPID" 2>/dev/null || true
+    wait "$OFPID" || true
+    dns_down
+    return 1
+  fi
   echo "vpn: ready"
   UP=1
   up_at=$SECONDS
 
+  if [[ -n $DNS_PID ]]; then
+    while ofv_alive && resolver_alive; do sleep 1; done
+    resolver_alive || kill -TERM "$OFPID" 2>/dev/null || true
+  fi
   # Stay until openfortivpn exits; a trapped signal interrupts wait, so loop
   while ofv_alive; do wait "$OFPID" || true; done
   [[ -n $STOPPING ]] || echo "vpn: connection lost"
@@ -242,24 +341,27 @@ tunnel_once() {
 
 root_main() {
   DIR=$1 OFV=$2 GATEWAY=$3 ROUTES=$4 DOMAINS=$5 AWAKE=${6:-0}
+  DNS_PY=${7:-} DNS_HELPER=${8:-}
   LOG="$DIR/log" OFPID="" PRIMARY="" STOPPING="" UP=""
   trap root_cleanup EXIT
   # `vpn stop` sends TERM here; forward it so openfortivpn logs out cleanly
   trap 'STOPPING=1; kill -TERM "$OFPID" 2>/dev/null || true' TERM INT
   stay_awake
+  connect_loop tunnel_once
+}
 
+# Connect with $1 (tunnel_once or ipsec_once), then reconnect after drops until `vpn stop`
+# or a reconnect that never comes up; back off when the gateway kicks us right after
+# connecting. A failed or cancelled first login ends it: the user side reports that.
+connect_loop() {
   local delay=10
-  tunnel_once || true
-  # First login failed or was cancelled: the user side reports it
+  "$1" || true
   [[ -n $UP ]] || exit 0
-
-  # Dropped: reconnect until `vpn stop` or a reconnect that never comes up;
-  # back off when the gateway kicks us right after connecting
   while [[ -z $STOPPING ]]; do
     if ! net_up; then pause 2; continue; fi
     echo "vpn: reconnecting"
     UP=""
-    if tunnel_once login; then
+    if "$1" login; then
       delay=10
     elif [[ -z $UP ]]; then
       [[ -n $STOPPING ]] || echo "vpn: reconnect failed; run 'vpn' to connect again"
@@ -271,19 +373,298 @@ root_main() {
   done
 }
 
+# ── Root side, ipsec: vpn --run-ipsec <dir> <charon> <swanctl> <python3> <gateway> <name>
+#    <routes> <domains> <dns> <awake> <dns-python> <dns-helper> <assets> ──
+
+# Catches the SAML callback on 127.0.0.1:8020 and prints its tokenid (empty after 5 min)
+SAML_PY='
+import http.server, os, pathlib, pwd, sys, time, urllib.parse
+# Serve optional private branding as the invoking user, never as root.
+if os.geteuid() == 0 and os.environ.get("SUDO_UID"):
+    user = pwd.getpwuid(int(os.environ["SUDO_UID"]))
+    os.initgroups(user.pw_name, user.pw_gid)
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+home = pathlib.Path(pwd.getpwuid(os.getuid()).pw_dir)
+custom = home / ".config/setthemacup/vpn-login.html"
+default = pathlib.Path(sys.argv[1]) / "vpn-login.html"
+page = (custom if custom.is_file() else default).read_bytes()
+token = None
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global token
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        token = q.get("tokenid", [None])[0]
+        if not token:
+            self.send_error(400, "Missing login token")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(page)
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("127.0.0.1", 8020), H)
+end = time.time() + 300
+while token is None and time.time() < end:
+    s.timeout = max(1, end - time.time())
+    s.handle_request()
+print(token or "")
+'
+
+# Browser SAML login; sets EAP_UID and TOKEN
+saml_token() {
+  local host=${GATEWAY%:*} port=443 resp url
+  [[ $GATEWAY != *:* ]] || port=${GATEWAY##*:}
+  EAP_UID="$(openssl rand -hex 16 | tr a-f A-F)" TOKEN=""
+  "$PY" -c "$SAML_PY" "$ASSETS" >"$DIR/token" &
+  OFPID=$!
+  [[ -z $STOPPING ]] || kill -TERM "$OFPID" 2>/dev/null || true
+  resp="$(curl -sS -m 15 -X POST "https://$host:$port/saml_login?" -H 'Content-Type: application/json' \
+    -d "{\"type\":\"rawData\",\"bytes\":\"UID=$EAP_UID&REDIRECT_PORT=8020\"}" || true)"
+  url="$(sed -nE 's/.*window\.location="([^"]+)".*/\1/p' <<<"$resp")"
+  if [[ -z $url ]]; then
+    echo "vpn: no SAML login URL from $host:$port"
+    kill -TERM "$OFPID" 2>/dev/null || true
+    return 1
+  fi
+  echo "vpn: login at $url"
+  open_url "$url"
+  # A trapped signal interrupts wait, so loop
+  while ofv_alive; do wait "$OFPID" || true; done
+  TOKEN="$(cat "$DIR/token" 2>/dev/null || true)"
+  rm -f "$DIR/token"
+  [[ -n $TOKEN ]] || { [[ -n $STOPPING ]] || echo "vpn: browser login didn't finish"; return 1; }
+}
+
+swan() { "$SWANCTL" "$@"; }
+
+# Escape for a double-quoted swanctl.conf string
+swan_quote() {
+  local s=${1//\\/\\\\}
+  echo "${s//\"/\\\"}"
+}
+
+ike_up() {
+  grep -q ESTABLISHED <<<"$(swan --list-sas --ike "$NAME" 2>/dev/null || true)"
+}
+
+# Interface that carries $1 (an address)
+route_if() {
+  if [[ $OS == Linux ]]; then
+    ip route get "$1" 2>/dev/null | sed -nE 's/.* dev ([^ ]+).*/\1/p' | head -1
+  else
+    route -n get "$1" 2>/dev/null | awk '/interface:/{print $2}'
+  fi
+}
+
+# Undo one connection: SA, DNS
+ipsec_down() {
+  dns_down
+  swan --terminate --ike "$NAME" --timeout 5 >/dev/null 2>&1 || true
+  # Linux: ipsec0 outlives the SA (it belongs to charon), so drop its DNS by hand
+  if [[ $OS == Linux && -n $IFNAME ]]; then resolvectl revert "$IFNAME" >/dev/null 2>&1 || true; fi
+}
+
+# One IPsec connection; same contract as tunnel_once (its argument is ignored: every
+# connection needs a fresh SAML login)
+ipsec_once() {
+  local ts=${ROUTES// /,} up_at
+  saml_token || return 1
+
+  # Company SOP: IKE and ESP AES128/AES256 + SHA256, DH/PFS group 20 (ecp384),
+  # 24h IKE / 12h ESP lifetimes, DPD on
+  cat >"$IPSEC_DIR/swanctl.conf" <<EOF
+connections {
+  $NAME {
+    version = 2
+    remote_addrs = ${GATEWAY%:*}
+    proposals = aes128-sha256-ecp384,aes256-sha256-ecp384
+    rekey_time = 86400s
+    vips = 0.0.0.0
+    fragmentation = yes
+    mobike = no
+    dpd_delay = 20s
+    local {
+      auth = eap
+      eap_id = $EAP_UID
+    }
+    remote {
+      auth = psk
+    }
+    children {
+      $NAME {
+        local_ts = dynamic
+        remote_ts = ${ts:-0.0.0.0/0}
+        esp_proposals = aes128-sha256-ecp384,aes256-sha256-ecp384
+        rekey_time = 43200s
+        dpd_action = clear
+      }
+    }
+  }
+}
+secrets {
+  ike-psk {
+    secret = "$(swan_quote "$PSK")"
+  }
+  eap-saml {
+    id = $EAP_UID
+    secret = "$TOKEN"
+  }
+}
+EOF
+  TOKEN=""
+  # load-all also unloads the previous login's EAP secret
+  # It also scans the missing x509/, private/, ... dirs next to the file: show that noise
+  # only on failure
+  local out
+  if ! out="$(swan --load-all --file "$IPSEC_DIR/swanctl.conf" 2>&1 >/dev/null)"; then
+    rm -f "$IPSEC_DIR/swanctl.conf"
+    grep -v '^opening directory' <<<"$out" || true
+    echo "vpn: loading the strongSwan config failed"
+    return 1
+  fi
+  if [[ -n $DNS_PY ]]; then CONNECTION="$(sed '/^secrets {/,$d' "$IPSEC_DIR/swanctl.conf")"; fi
+  rm -f "$IPSEC_DIR/swanctl.conf"
+  if ! swan --initiate --child "$NAME" --timeout 30 >/dev/null 2>&1; then
+    echo "vpn: IPsec negotiation failed; see $CHARON_LOG"
+    ipsec_down
+    return 1
+  fi
+
+  IFNAME="$(route_if "${ts%%[/,]*}")"
+  echo "vpn: Interface ${IFNAME:-?} is UP"
+  echo "vpn: Tunnel is up"
+  echo "vpn: split tunnel via VPN: ${ROUTES:-everything}"
+  if [[ -n $DNS_PY ]]; then
+    region_dns "$DNS_SERVERS" "$IFNAME" || { echo 'vpn: DNS setup failed'; ipsec_down; return 1; }
+  elif [[ -z $DNS_SERVERS || -z $DOMAINS ]]; then
+    echo "vpn: no dns= or domains=; DNS unchanged"
+  elif [[ $OS == Linux ]]; then
+    dns_resolved "$DNS_SERVERS" "$DOMAINS" 0
+    echo "vpn: DNS → $DNS_SERVERS (search: $DOMAINS)"
+  else
+    dns_split "$DNS_SERVERS" "$DOMAINS"
+    echo "vpn: DNS → $DNS_SERVERS (search: $DOMAINS)"
+  fi
+  echo "vpn: ready"
+  UP=1
+  up_at=$SECONDS
+
+  # charon's DPD clears a dead SA (sleep, network change); poll for it
+  while [[ -z $STOPPING ]] && resolver_alive && ike_up; do pause 5; done
+  [[ -n $STOPPING ]] || echo "vpn: connection lost"
+  ipsec_down
+  (( SECONDS - up_at >= 60 ))
+}
+
+ipsec_cleanup() {
+  set +e
+  if [[ -n $CHARON_PID ]]; then
+    ipsec_down
+    kill -TERM "$CHARON_PID" 2>/dev/null
+    wait "$CHARON_PID" 2>/dev/null
+  fi
+  rm -f "$IPSEC_DIR/swanctl.conf" "$DIR/token" "$DIR/psk"
+  if [[ $OS == Linux && $IPSEC_DIR != "$DIR" ]]; then
+    rm -f "$IPSEC_DIR/strongswan.conf"
+    rmdir "$IPSEC_DIR"
+  fi
+  root_cleanup
+}
+
+# charon's own config: only the plugins we use (no osx-attr / resolve: DNS is split, by
+# us), quick DPD after sleep (3 tries, about 14 s), a log next to ours
+charon_conf() {
+  local kernel="kernel-pfkey kernel-pfroute curve25519" log_path=$CHARON_LOG
+  if [[ $OS == Linux ]]; then
+    # Log to the inherited stderr rather than granting AppArmor write access to /tmp.
+    kernel="kernel-libipsec kernel-netlink random"
+    log_path=stderr
+  fi
+  cat <<EOF
+charon {
+  load = openssl nonce pem pkcs1 pkcs8 x509 pubkey revocation constraints kdf $kernel socket-default vici updown eap-identity eap-md5 eap-gtc eap-mschapv2 xauth-generic
+  retransmit_tries = 3
+  retransmit_timeout = 2.0
+  filelog {
+    vpn {
+      path = $log_path
+      time_format = %T
+      append = no
+      default = 1
+    }
+  }
+}
+EOF
+}
+
+ipsec_main() {
+  DIR=$1 CHARON=$2 SWANCTL=$3 PY=$4 GATEWAY=$5 NAME=$6 ROUTES=$7 DOMAINS=$8 DNS_SERVERS=$9
+  AWAKE=${10:-0} DNS_PY=${11:-} DNS_HELPER=${12:-} ASSETS=${13}
+  LOG="$DIR/log" OFPID="" PRIMARY="" STOPPING="" UP="" IFNAME="" CHARON_PID="" TOKEN=""
+  # Secrets land in files below: keep them root-only
+  umask 077
+  IPSEC_DIR=$DIR CHARON_LOG="$DIR/charon.log"
+  PSK="$(cat "$DIR/psk" 2>/dev/null || true)"
+  rm -f "$DIR/psk"
+  trap ipsec_cleanup EXIT
+  trap 'STOPPING=1; kill -TERM "$OFPID" 2>/dev/null || true' TERM INT
+  echo $$ >"$DIR/pid"
+  chmod 644 "$DIR/pid"
+  [[ -n $PSK ]] || { echo "vpn: no pre-shared key"; exit 0; }
+
+  if swan --stats >/dev/null 2>&1; then
+    echo "vpn: another strongSwan charon is running (Ubuntu: sudo systemctl disable --now strongswan-starter)"
+    exit 0
+  fi
+  if [[ $OS == Linux ]]; then
+    IPSEC_DIR="$(mktemp -d /run/fortivpn-sso.XXXXXXXX)" || exit 1
+    CHARON_LOG=$LOG
+  fi
+  export STRONGSWAN_CONF="$IPSEC_DIR/strongswan.conf"
+  charon_conf >"$STRONGSWAN_CONF"
+  # A stopped charon leaves its socket behind: wait for an answer, not for the file
+  rm -f /var/run/charon.pid /var/run/charon.vici
+  if [[ $OS == Linux ]]; then
+    "$CHARON" >/dev/null &
+  else
+    "$CHARON" >/dev/null 2>&1 &
+  fi
+  CHARON_PID=$!
+  local i
+  for ((i = 0; i < 50; i++)); do
+    if swan --stats >/dev/null 2>&1; then break; fi
+    sleep 0.2
+  done
+  if [[ $OS == Darwin ]]; then chmod 644 "$CHARON_LOG" 2>/dev/null || true; fi
+  swan --stats >/dev/null 2>&1 || { echo "vpn: charon didn't start; see $CHARON_LOG"; exit 0; }
+  stay_awake
+  connect_loop ipsec_once
+}
+
 # ── User side ──
 DIR="${TMPDIR:-/tmp}"
 DIR="${DIR%/}/setthemacup-vpn"
-GATEWAYS="$HOME/.config/setthemacup/vpn-gateways"
-# No terminal (the menu bar app): sudo only uses SUDO_ASKPASS with -A
+CONFIG="$HOME/.config/setthemacup"
+GATEWAYS="$CONFIG/vpn-gateways"
+# No terminal (the menu bar / top bar app): sudo only uses SUDO_ASKPASS with -A
 ASKPASS=""
 [[ -t 0 || -z ${SUDO_ASKPASS:-} ]] || ASKPASS=1
 
+usage() {
+  sed -n '/^# Usage:/,/^#$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
 running() {
-  [[ -s $DIR/pid ]] && ps -p "$(cat "$DIR/pid")" -o command= 2>/dev/null | grep -q -- '--run'
+  [[ -s $DIR/pid ]] || return 1
+  grep -q -- '--run' <<<"$(ps -p "$(cat "$DIR/pid")" -o command= 2>/dev/null || true)"
 }
 
 fail() {
+  rm -f "$DIR/psk"
   echo "vpn: $1:" >&2
   tail -n 15 "$DIR/log" >&2
   exit 1
@@ -320,7 +701,38 @@ stop() {
   return 1
 }
 
-# Sets NAME GATEWAY ROUTES DOMAINS from the gateways file (by name, or fzf)
+# Pre-shared keys for ipsec gateways: macOS Keychain, Linux a 0600 file
+psk_file() { echo "$CONFIG/$1"; }
+
+psk_read() {
+  if [[ $OS == Darwin ]]; then
+    security find-generic-password -a "$USER" -s "$1" -w 2>/dev/null
+  else
+    cat "$(psk_file "$1")" 2>/dev/null
+  fi
+}
+
+# vpn psk [<service>]: paste the key; it never lands in shell history or argv
+psk_store() {
+  local service=${1:-setthemacup-vpn-psk} key file
+  if [[ $OS == Darwin ]]; then
+    echo "Paste the pre-shared key, Enter, then paste it again (nothing shows)."
+    security add-generic-password -U -a "$USER" -s "$service" -w
+    echo "vpn: stored in the Keychain as '$service'"
+  else
+    read -rsp "Paste the pre-shared key (nothing shows), then Enter: " key
+    echo
+    [[ -n $key ]] || { echo "vpn: empty key; nothing stored" >&2; exit 1; }
+    file="$(psk_file "$service")"
+    mkdir -p "$CONFIG"
+    (umask 077 && printf '%s' "$key" >"$file")
+    chmod 600 "$file"
+    echo "vpn: stored in $file (0600)"
+  fi
+}
+
+# Sets NAME GATEWAY ROUTES DOMAINS IPSEC DNS PSK_SERVICE from the gateways file
+# (by name, or fzf)
 pick() {
   local entries line opts opt
   [[ -f $GATEWAYS ]] || { echo "No gateways file: $GATEWAYS" >&2; exit 1; }
@@ -332,57 +744,134 @@ pick() {
       [[ -n $line ]] || line="$(head -1 <<<"$entries")"
     fi
   else
+    command -v fzf >/dev/null || { echo "vpn: fzf not installed; use vpn <name>" >&2; exit 1; }
     line="$(fzf --prompt='vpn> ' --height=~10 --reverse <<<"$entries" || true)"
   fi
   [[ -n $line ]] || { echo "No gateway selected." >&2; exit 1; }
 
   read -r NAME GATEWAY opts <<<"$line"
-  ROUTES="" DOMAINS=""
+  ROUTES="" DOMAINS="" IPSEC="" DNS="" PSK_SERVICE=setthemacup-vpn-psk
   for opt in $opts; do
     case $opt in
       routes=*) ROUTES="${opt#routes=}" ;;
       domains=*) DOMAINS="${opt#domains=}" ;;
+      ipsec) IPSEC=1 ;;
+      dns=*) DNS="${opt#dns=}" ;;
+      psk=*) PSK_SERVICE="${opt#psk=}" ;;
     esac
   done
-  ROUTES="${ROUTES//,/ }" DOMAINS="${DOMAINS//,/ }"
+  ROUTES="${ROUTES//,/ }" DOMAINS="${DOMAINS//,/ }" DNS="${DNS//,/ }"
+}
+
+# Sets SWANCTL CHARON PY, or explains what to install
+ipsec_tools() {
+  local c
+  SWANCTL="$(command -v swanctl || true)" CHARON="" PY="$(command -v python3 || true)"
+  if [[ $OS == Darwin ]]; then
+    [[ -n $SWANCTL ]] && CHARON="$(cd "$(dirname "$SWANCTL")/.." && pwd)/opt/strongswan/libexec/ipsec/charon"
+    if [[ ! -x $CHARON ]]; then echo "vpn: strongSwan not installed (brew install strongswan)" >&2; exit 1; fi
+  else
+    [[ -n $SWANCTL || ! -x /usr/sbin/swanctl ]] || SWANCTL=/usr/sbin/swanctl
+    for c in /usr/lib/ipsec/charon /usr/libexec/ipsec/charon /usr/libexec/strongswan/charon; do
+      [[ ! -x $c ]] || { CHARON=$c; break; }
+    done
+    if [[ -z $SWANCTL || -z $CHARON ]]; then
+      echo "vpn: strongSwan not installed (Ubuntu: sudo apt install strongswan-swanctl strongswan-charon libcharon-extra-plugins)" >&2
+      exit 1
+    fi
+  fi
+  [[ -n $PY ]] || { echo "vpn: python3 not found" >&2; exit 1; }
 }
 
 connect() {
-  local ofv self arg name="" awake=0
+  local ofv="" psk="" self arg name="" awake=0 gui=(env) v
   for arg in "$@"; do
     case $arg in
       -a | --stay-awake) awake=1 ;;
       *) name=$arg ;;
     esac
   done
-  ofv="$(command -v openfortivpn)" || { echo "openfortivpn not installed (macOS: brew install openfortivpn)" >&2; exit 1; }
   pick "$name"
-  # The menu bar item (installer/swift/menubar.swift) reconnects to this one
+  local assets="$HOME/.local/share/fortivpn-sso" venv
+  if [[ -L ${BASH_SOURCE[0]} || -f ${BASH_SOURCE[0]%/*}/../installer/vpn_dns.py ]]; then
+    assets="${SETTHEMACUP:-$HOME/.setup}/installer"
+  fi
+  if [[ -n $ROUTES && " $DOMAINS " == *'.net '* ]]; then
+    DNS_HELPER="$assets/vpn_dns.py"
+    venv="$assets/venv"
+    if [[ $assets == */installer ]]; then
+      venv="$HOME/.local/share/setthemacup/vpn-dns"
+      if [[ ! -x $venv/bin/python ]]; then
+        uv venv --quiet --system-certs --no-project --allow-existing --python '>=3.11' "$venv"
+      fi
+      uv pip install --quiet --system-certs --python "$venv/bin/python" dnspython==2.9.2 publicsuffixlist==1.1.2.20261220
+    fi
+    DNS_PY="$venv/bin/python"
+    [[ -x $DNS_PY ]] || { echo 'vpn: missing DNS helper environment; run ./setup first' >&2; exit 1; }
+    "$DNS_PY" -I -c 'import runpy, sys; runpy.run_path(sys.argv[1])' "$DNS_HELPER"
+  fi
+  if [[ -n $IPSEC ]]; then
+    ipsec_tools
+    psk="$(psk_read "$PSK_SERVICE" || true)"
+    [[ -n $psk ]] || { echo "vpn: no pre-shared key for $NAME; store it with: vpn psk $PSK_SERVICE" >&2; exit 1; }
+  else
+    ofv="$(command -v openfortivpn)" || { echo "openfortivpn not installed (macOS: brew install openfortivpn)" >&2; exit 1; }
+  fi
+  # The menu bar / top bar app reconnects to this one
   mkdir -p "$HOME/.local/state/setthemacup"
   echo "$NAME" >"$HOME/.local/state/setthemacup/vpn-last"
 
-  # 1. sudo password first, so its prompt doesn't race the browser
-  sudo ${ASKPASS:+-A} -v
+  # 1. sudo password first, so its prompt doesn't race the browser. (`sudo -v` would ask
+  # even under NOPASSWD when another sudoers rule for the user needs a password)
+  sudo ${ASKPASS:+-A} true
   mkdir -p "$DIR"
   echo "$NAME ($GATEWAY)" >"$DIR/name"
 
-  # 2. Start the root side detached; its output is the log
+  # 2. Start the root side detached; its output is the log (owned by us, so the redirect
+  # stays outside sudo on purpose). Linux: the root side opens login pages on reconnect
+  # in our session, so it gets our display and D-Bus variables
+  if [[ $OS == Linux ]]; then
+    for v in DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+      [[ -z ${!v:-} ]] || gui+=("$v=${!v}")
+    done
+  fi
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-  sudo ${ASKPASS:+-A} -b nohup "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" "$awake" \
-    </dev/null >"$DIR/log" 2>&1
+  if [[ -n $IPSEC ]]; then
+    # The root side reads and deletes it at once
+    (umask 077 && printf '%s' "$psk" >"$DIR/psk")
+    # shellcheck disable=SC2024
+    sudo ${ASKPASS:+-A} -b nohup "${gui[@]}" "$self" --run-ipsec "$DIR" "$CHARON" "$SWANCTL" "$PY" "$GATEWAY" \
+      "$NAME" "$ROUTES" "$DOMAINS" "$DNS" "$awake" "$DNS_PY" "$DNS_HELPER" "$assets" </dev/null >"$DIR/log" 2>&1
+  else
+    # shellcheck disable=SC2024
+    sudo ${ASKPASS:+-A} -b nohup "${gui[@]}" "$self" --run "$DIR" "$ofv" "$GATEWAY" "$ROUTES" "$DOMAINS" "$awake" "$DNS_PY" "$DNS_HELPER" \
+      </dev/null >"$DIR/log" 2>&1
+  fi
   echo "Connecting to $NAME ($GATEWAY). Finish the login in your browser; Ctrl-C cancels."
   for _ in {1..100}; do running && break; sleep 0.1; done
   running || fail "failed to start"
   trap 'echo; stop || true; exit 130' INT
 
-  # 3. SSO in the browser; the gateway redirects back to openfortivpn on 127.0.0.1:8020
-  sleep 2
-  local url="https://$GATEWAY/remote/saml/start?redirect=1"
-  if [[ $OS == Linux ]]; then xdg-open "$url" >/dev/null 2>&1 || echo "Open: $url"; else open "$url"; fi
+  # 3. SSO in the browser; the gateway redirects back to 127.0.0.1:8020. ipsec: the root
+  # side opens it, since the URL comes from its /saml_login request
+  local url=""
+  if [[ -z $IPSEC ]]; then
+    sleep 2
+    url="https://$GATEWAY/remote/saml/start?redirect=1"
+    if [[ $OS == Darwin ]]; then
+      open "$url"
+    elif ! xdg-open "$url" >/dev/null 2>&1; then
+      echo "Open in a browser on this machine: $url"
+    fi
+  fi
 
-  # 4. Wait for routes + DNS
+  # 4. Wait for routes + DNS. Without a desktop (Linux server) print the ipsec login URL
   until grep -q '^vpn: ready' "$DIR/log"; do
     running || fail "connection failed"
+    if [[ -n $IPSEC && -z $url && $OS == Linux && -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+      url="$(sed -nE 's/^vpn: login at (.*)/\1/p' "$DIR/log" | tail -1)"
+      [[ -z $url ]] || echo "Open in a browser on this machine: $url"
+    fi
     sleep 1
   done
   trap - INT
@@ -390,10 +879,16 @@ connect() {
   echo "Runs in the background and reconnects after sleep. 'vpn status' shows it; 'vpn stop' disconnects."
 }
 
+# One group, parsed whole before it runs: the root side lives for hours, and bash would
+# otherwise read on from its old offset if this file changes (git pull, setup) meanwhile
+{
 case "${1:-}" in
   --run) shift; root_main "$@" ;;
+  --run-ipsec) shift; ipsec_main "$@" ;;
   status) status ;;
   stop) stop ;;
+  psk) psk_store "${2:-}" ;;
+  -h | --help | help) usage ;;
   *)
     if running; then
       status
@@ -403,3 +898,5 @@ case "${1:-}" in
     connect "$@"
     ;;
 esac
+exit
+}
