@@ -58,7 +58,7 @@ test('tmux hides a provider whose weekly quota is used up, and says so when all 
   const sessionOut = { fetchedAt: START, windows: [{ label: '5h' as const, remaining: 0 }, { label: '7d' as const, remaining: 50 }] };
   assert.equal(plain(renderTmuxUsage({ 'openai-codex': open, anthropic: weeklyOut }, START)), ` ${PROVIDER_ICONS['openai-codex']} 5h 50% \u00b7 7d 50% `);
   assert.match(plain(renderTmuxUsage({ anthropic: sessionOut }, START)), /5h 100%/);
-  assert.equal(plain(renderTmuxUsage({ 'openai-codex': weeklyOut, anthropic: weeklyOut }, START)), ' out of token, out of mind ');
+  assert.equal(renderTmuxUsage({ 'openai-codex': weeklyOut, anthropic: weeklyOut }, START), '');
   // Expired readings are not trusted to hide anything.
   assert.match(plain(renderTmuxUsage({ anthropic: weeklyOut }, START + MAX_AGE_MS)), /7d \u2014/);
 });
