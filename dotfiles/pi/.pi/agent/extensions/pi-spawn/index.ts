@@ -11,8 +11,7 @@
  *
  * Progress display:
  * - When the caller has UI (interactive or `--mode rpc`): a live status box, header line
- *   plus last 3 log lines, shown via ctx.ui.setWidget (a pi UI primitive — no custom
- *   terminal code).
+ *   and a short preview, shown via ctx.ui.setWidget. Click it to scroll the full output.
  * - Otherwise (print/json mode, no UI to attach a widget to): falls back to a tmux pane
  *   (when running inside tmux) in a shared `spawn` window, one titled pane per run, that
  *   tails the child's progress and prints the final result.
@@ -21,9 +20,8 @@
  * genuine ambiguity), its `extension_ui_request` is relayed back here. In box mode this
  * does NOT auto-pop a dialog — the widget marks the run "pending question" and waits;
  * pressing ctrl+shift+a opens the real prompt (ctx.ui.select/confirm/input) and resumes
- * the child. Same key, when nothing is pending, dumps the full run log into the transcript
- * (the widget itself is capped at 3 lines). In tmux mode (no UI to defer to) the ask is
- * relayed synchronously via `tmux command-prompt`, same as before.
+ * the child. Same key, when nothing is pending, opens the scrollable output viewer.
+ * In tmux mode (no UI to defer to) the ask is relayed via `tmux command-prompt`.
  */
 
 import { randomUUID } from "node:crypto";
@@ -42,7 +40,7 @@ import type {
 	ThemeColor,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
-import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { matchesKey, MouseRegion, stripTerminalSequences, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { type ModelTier, modelName, resolveChildModel } from "../lib/child-models.ts";
 import { type AskAnswer, type AskRequest, type RunOptions, runChildPi, showAskDialog } from "../lib/child-pi.ts";
 
@@ -77,8 +75,9 @@ const SPINNER_TICK_MS = 100;
 function drawBox(title: string, body: string[], theme: Theme, borderColor: ThemeColor): Component {
 	return {
 		render(width: number): string[] {
-			const innerWidth = Math.max(10, width - 4);
-			const t = ` ${title} `;
+			if (width < 5) return [truncateToWidth(title, width)];
+			const innerWidth = width - 4;
+			const t = truncateToWidth(` ${title} `, width - 2);
 			const topRule = "─".repeat(Math.max(0, innerWidth + 2 - visibleWidth(t)));
 			const lines: string[] = [theme.fg(borderColor, `┌${t}${topRule}┐`)];
 			for (const raw of body) {
@@ -120,9 +119,9 @@ function sendResult(pi: ExtensionAPI, header: string, text: string, error: strin
 interface CommandEntry {
 	name: string;
 	tier: ModelTier;
-	/** Per-provider tier override, keyed by the parent session's provider. */
-	tiers?: Record<string, ModelTier>;
 	thinking: string;
+	/** Per-provider thinking override, keyed by the parent session's provider. */
+	thinkings?: Record<string, string>;
 	prompt: string;
 }
 
@@ -145,7 +144,8 @@ interface ActiveRun {
 	abort: AbortController;
 	log: string[];
 	currentTool: string;
-	streamText: string[];
+	streamText: string;
+	preview: string[];
 	frame: number;
 	startedAt: number;
 	tui?: TUI;
@@ -170,15 +170,70 @@ async function pickRun(ui: ExtensionUIContext, title: string): Promise<ActiveRun
 	return choice === undefined ? undefined : list[labels.indexOf(choice)];
 }
 
-/** Live component: body rebuilt from `run` on every render, so requestRender() shows fresh state. */
-function liveRunningBox(run: ActiveRun, theme: Theme): Component {
-	return {
-		render: (width: number) => renderRunningBox(run, theme).render(width),
-		invalidate() {},
-	};
+async function showRunOutput(ui: ExtensionUIContext, run: ActiveRun): Promise<void> {
+	await ui.custom<void>((tui, theme, _keys, done) => {
+		const bg = (line: string) => theme.bg("customMessageBg", line);
+		const text = new Text("", 1, 0, bg);
+		let renderedText = "";
+		let logLength = -1;
+		let rows = 1;
+		let maxTop = 0;
+		let top = Infinity; // Follow new output until the reader scrolls up.
+		const scroll = (target: number) => {
+			top = target >= maxTop ? Infinity : Math.max(0, target);
+			tui.requestRender();
+		};
+		return {
+			render(width: number): string[] {
+				if (run.streamText !== renderedText || run.log.length !== logLength) {
+					renderedText = run.streamText;
+					logLength = run.log.length;
+					const output = [run.log.join("\n"), renderedText].filter(Boolean).join("\n\n");
+					text.setText(stripTerminalSequences(output).trimEnd() || "Waiting for output…");
+				}
+				const lines = text.render(width);
+				rows = Math.max(1, Math.floor(tui.terminal.rows * 0.8) - 2);
+				maxTop = Math.max(0, lines.length - rows);
+				const start = Math.min(top, maxTop);
+				return [
+					bg(truncateToWidth(theme.fg("accent", ` ${run.header} — output`), width, "…", true)),
+					...lines.slice(start, start + rows),
+					bg(truncateToWidth(theme.fg("dim", ` ${start + 1}–${Math.min(start + rows, lines.length)}/${lines.length} · ↑/↓ scroll · Esc close`), width, "…", true)),
+				];
+			},
+			handleInput(data: string) {
+				const start = Math.min(top, maxTop);
+				if (matchesKey(data, "escape")) done();
+				else if (matchesKey(data, "up")) scroll(start - 1);
+				else if (matchesKey(data, "down")) scroll(start + 1);
+				else if (matchesKey(data, "pageUp")) scroll(start - rows);
+				else if (matchesKey(data, "pageDown")) scroll(start + rows);
+				else if (matchesKey(data, "home")) scroll(0);
+				else if (matchesKey(data, "end")) scroll(Infinity);
+			},
+			handleMouse(event) {
+				if (event.type !== "wheel" || !event.wheelDelta) return;
+				scroll(Math.min(top, maxTop) + event.wheelDelta);
+				return { handled: true, render: false }; // scroll() already requests the render.
+			},
+			invalidate: () => text.invalidate(),
+		};
+	}, { overlay: true, overlayOptions: { width: "90%", maxWidth: 120 } });
 }
 
-function renderRunningBox(run: ActiveRun, theme: Theme): Component {
+/** Live component: body rebuilt from `run` on every render, so requestRender() shows fresh state. */
+function liveRunningBox(run: ActiveRun, theme: Theme, ui: ExtensionUIContext): Component {
+	return new MouseRegion({
+		render: (width: number) => renderRunningBox(run, theme, width),
+		invalidate() {},
+	}, (event) => {
+		if (event.type !== "click" || event.button !== "left") return;
+		void showRunOutput(ui, run);
+		return { handled: true };
+	});
+}
+
+function renderRunningBox(run: ActiveRun, theme: Theme, width: number): string[] {
 	const body: string[] = [];
 	if (run.pending) {
 		const q = run.pending.req.title ?? run.pending.req.message ?? "question";
@@ -187,10 +242,14 @@ function renderRunningBox(run: ActiveRun, theme: Theme): Component {
 		const spin = theme.fg("warning", SPINNER_FRAMES[run.frame % SPINNER_FRAMES.length]);
 		body.push(`${spin} ${theme.fg("dim", `${((Date.now() - run.startedAt) / 1000).toFixed(1)}s`)}`);
 		if (run.currentTool) body.push(theme.fg("dim", `⟳ ${run.currentTool}`));
-		const rest = run.streamText.length > 0 ? run.streamText : run.log;
-		for (const line of rest.slice(-(BODY_LINES - body.length))) body.push(theme.fg("dim", line));
+		const rest = run.preview.length > 0 ? run.preview : run.log;
+		const innerWidth = Math.max(1, width - 4);
+		for (const line of rest.slice(-(BODY_LINES - body.length))) {
+			body.push(theme.fg("dim", truncateToWidth(line, innerWidth)));
+		}
+		body.push(theme.fg("dim", truncateToWidth(`Click or ${ANSWER_KEY_HINT} for full output`, innerWidth)));
 	}
-	return drawBox(run.header, body, theme, run.pending ? "warning" : "borderAccent");
+	return drawBox(run.header, body, theme, run.pending ? "warning" : "borderAccent").render(width);
 }
 
 /** Primary path: caller has UI (interactive or `--mode rpc`) — live box, deferred ask. */
@@ -206,7 +265,8 @@ async function runWithBox(
 		abort: new AbortController(),
 		log: [],
 		currentTool: "",
-		streamText: [],
+		streamText: "",
+		preview: [],
 		frame: 0,
 		startedAt: Date.now(),
 		render: () => {},
@@ -218,7 +278,7 @@ async function runWithBox(
 	run.render = () => run.tui?.requestRender();
 	ctx.ui.setWidget(widgetKey, (tui, theme) => {
 		run.tui = tui;
-		return liveRunningBox(run, theme);
+		return liveRunningBox(run, theme, ctx.ui);
 	});
 	runs.set(run.id, run);
 
@@ -239,8 +299,9 @@ async function runWithBox(
 			if (label) run.log.push(`⟳ ${label}`);
 			run.render();
 		},
-		onText: (lines) => {
-			run.streamText = lines;
+		onText: (text) => {
+			run.streamText = text;
+			run.preview = text.split("\n").map((line) => line.trim()).filter(Boolean).slice(-2);
 			run.render();
 		},
 		onAsk: (req) =>
@@ -373,7 +434,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerShortcut(ANSWER_KEY_HINT, {
-		description: "pi-spawn: answer oldest pending question, or view a run log",
+		description: "pi-spawn: answer oldest pending question, or open full output",
 		handler: async (shortcutCtx) => {
 			if (runs.size === 0) {
 				shortcutCtx.ui.notify("pi-spawn: no active run", "info");
@@ -388,8 +449,8 @@ export default function (pi: ExtensionAPI) {
 				resolve(answer);
 				return;
 			}
-			const run = await pickRun(shortcutCtx.ui, "pi-spawn: view log of");
-			if (run) pi.appendEntry(LOG_ENTRY_TYPE, { header: run.header, lines: run.log });
+			const run = await pickRun(shortcutCtx.ui, "pi-spawn: view output of");
+			if (run) await showRunOutput(shortcutCtx.ui, run);
 		},
 	});
 
@@ -447,10 +508,11 @@ export default function (pi: ExtensionAPI) {
 		pi.registerCommand(entry.name, {
 			description: `Fast command: /${entry.name}`,
 			handler: async (args, ctx) => {
+				const provider = ctx.model?.provider;
+				const thinking = (provider && entry.thinkings?.[provider]) || entry.thinking;
 				let resolved: Awaited<ReturnType<typeof resolveChildModel>>;
 				try {
-					const provider = ctx.model?.provider;
-					resolved = await resolveChildModel(ctx, (provider && entry.tiers?.[provider]) || entry.tier);
+					resolved = await resolveChildModel(ctx, entry.tier);
 				} catch (err) {
 					if (!ctx.hasUI) throw err;
 					ctx.ui.notify(`pi-spawn: ${err instanceof Error ? err.message : String(err)}`, "error");
@@ -462,10 +524,10 @@ export default function (pi: ExtensionAPI) {
 					: `${EXEC_PREAMBLE}${rawPrompt}`;
 				const model = modelName(resolved.model);
 				const opts = {
-					task, cwd: ctx.cwd, model, models: resolved.models, thinking: entry.thinking,
+					task, cwd: ctx.cwd, model, models: resolved.models, thinking,
 					source: `spawn:${entry.name}`, parentSessionId: ctx.sessionManager.getSessionId(),
 				};
-				const header = `/${entry.name} · ${model} · ${entry.thinking}`;
+				const header = `/${entry.name} · ${model} · ${thinking}`;
 				if (ctx.hasUI) {
 					await runWithBox(pi, ctx, header, opts);
 				} else {
