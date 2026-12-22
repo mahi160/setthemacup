@@ -14,13 +14,13 @@ const PROVIDER_TITLE = "Child model provider (this session only)";
 
 const ANTHROPIC: ChildModels = {
 	cheap: "anthropic/claude-haiku-5-5",
-	balanced: "anthropic/claude-sonnet-5-5",
-	strongest: "anthropic/claude-opus-5-5",
+	balanced: "anthropic/claude-sonnet-5-6",
+	strongest: "anthropic/claude-opus-5-6",
 };
 const CODEX: ChildModels = {
 	cheap: "openai-codex/gpt-6-luna",
 	balanced: "openai-codex/gpt-6.1-terra",
-	strongest: "openai-codex/gpt-6.1-sol",
+	strongest: "openai-codex/gpt-6.2-sol",
 };
 const TOKENSBD: ChildModels = {
 	cheap: "tokensbd/claude-haiku-5-5",
@@ -146,7 +146,7 @@ test("switching the session provider changes the next resolution", async (t) => 
 	ctx.model = modelOf(CODEX.balanced);
 	assert.equal((await resolveChildModel(ctx, "cheap")).model.id, "gpt-6-luna");
 	ctx.model = modelOf(ANTHROPIC.balanced);
-	assert.equal((await resolveChildModel(ctx, "strongest")).model.id, "claude-opus-5-5");
+	assert.equal((await resolveChildModel(ctx, "strongest")).model.id, "claude-opus-5-6");
 });
 
 test("provider without a preset requires selection instead of guessing", async (t) => {
@@ -293,15 +293,15 @@ test("a model missing from the catalog rejects instead of falling back", async (
 	const partial = catalogOf(ANTHROPIC).filter((m) => m.id !== "claude-haiku-5-5");
 	const preset = makeCtx({ model: modelOf(ANTHROPIC.balanced), catalog: partial });
 	await assert.rejects(resolveChildModel(preset.ctx, "cheap"), /anthropic\/claude-haiku-5-5 is not available/);
-	assert.equal((await resolveChildModel(preset.ctx, "balanced")).model.id, "claude-sonnet-5-5");
+	assert.equal((await resolveChildModel(preset.ctx, "balanced")).model.id, "claude-sonnet-5-6");
 });
 
 test("a model without configured auth rejects instead of falling back", async (t) => {
 	isolateEnv(t);
 	const catalog = catalogOf(ANTHROPIC);
-	const authed = catalog.filter((m) => m.id !== "claude-opus-5-5");
+	const authed = catalog.filter((m) => m.id !== "claude-opus-5-6");
 	const { ctx } = makeCtx({ model: modelOf(ANTHROPIC.balanced), catalog, authed });
-	await assert.rejects(resolveChildModel(ctx, "strongest"), /anthropic\/claude-opus-5-5 has no configured authentication/);
+	await assert.rejects(resolveChildModel(ctx, "strongest"), /anthropic\/claude-opus-5-6 has no configured authentication/);
 	assert.equal((await resolveChildModel(ctx, "cheap")).model.id, "claude-haiku-5-5");
 });
 

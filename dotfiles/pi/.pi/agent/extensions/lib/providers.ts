@@ -19,22 +19,27 @@ interface ProviderDefaults {
 
 export const PROVIDERS = new Map<string, ProviderDefaults>([
 	["openai-codex", {
-		main: { provider: "openai-codex", id: "gpt-6.1-sol", label: "Codex" },
+		main: { provider: "openai-codex", id: "gpt-6.2-sol", label: "Codex" },
 		children: {
 			cheap: "openai-codex/gpt-6-luna",
 			balanced: "openai-codex/gpt-6.1-terra",
-			strongest: "openai-codex/gpt-6.1-sol",
+			strongest: "openai-codex/gpt-6.2-sol",
 		},
 		policy: { ...DEFAULT_POLICY, reviewer: { tier: "strongest", thinking: "high" } },
 	}],
 	["anthropic", {
-		main: { provider: "anthropic", id: "claude-opus-5-5", label: "Claude" },
+		main: { provider: "anthropic", id: "claude-sonnet-5-6", label: "Claude" },
 		children: {
 			cheap: "anthropic/claude-haiku-5-5",
-			balanced: "anthropic/claude-sonnet-5-5",
-			strongest: "anthropic/claude-opus-5-5",
+			balanced: "anthropic/claude-sonnet-5-6",
+			strongest: "anthropic/claude-opus-5-6",
 		},
-		policy: DEFAULT_POLICY,
+		policy: {
+			...DEFAULT_POLICY,
+			scout: { tier: "cheap", thinking: "medium" },
+			tester: { tier: "cheap", thinking: "medium" },
+			reviewer: { tier: "strongest", thinking: "medium" },
+		},
 	}],
 	["tokensbd", {
 		main: { provider: "tokensbd", id: "openai/gpt-6-luna", label: "tokens.bd GPT-6 Luna" },
@@ -45,8 +50,9 @@ export const PROVIDERS = new Map<string, ProviderDefaults>([
 		},
 		policy: {
 			...DEFAULT_POLICY,
-			coder: { tier: "strongest", thinking: "medium" },
-			reviewer: { tier: "strongest", thinking: "high" },
+			// Pay-per-use: every role runs at low effort.
+			coder: { tier: "strongest", thinking: "low" },
+			reviewer: { tier: "strongest", thinking: "low" },
 		},
 	}],
 ]);

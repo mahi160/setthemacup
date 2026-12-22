@@ -17,7 +17,8 @@ function model(provider: string, id: string): Model<Api> {
 
 const catalog = [
 	model("anthropic", "claude-haiku-5-5"),
-	model("anthropic", "claude-sonnet-5-5"),
+	model("anthropic", "claude-sonnet-5-6"),
+	model("anthropic", "claude-opus-5-6"),
 	model("openai-codex", "gpt-6-luna"),
 	model("openai-codex", "gpt-6.1-sol"),
 	model("openai-codex", "gpt-6.1-terra"),
@@ -53,22 +54,22 @@ function isolateEnv(t: TestContext) {
 
 const expectations: Record<string, Record<OrcaRole, [string, string]>> = {
 	anthropic: {
-		scout: ["claude-haiku-5-5", "low"],
-		tester: ["claude-haiku-5-5", "low"],
-		coder: ["claude-sonnet-5-5", "medium"],
-		reviewer: ["claude-sonnet-5-5", "high"],
+		scout: ["claude-haiku-5-5", "medium"],
+		tester: ["claude-haiku-5-5", "medium"],
+		coder: ["claude-sonnet-5-6", "medium"],
+		reviewer: ["claude-opus-5-6", "medium"],
 	},
 	"openai-codex": {
 		scout: ["gpt-6-luna", "low"],
 		tester: ["gpt-6-luna", "low"],
 		coder: ["gpt-6.1-terra", "medium"],
-		reviewer: ["gpt-6.1-sol", "high"],
+		reviewer: ["gpt-6.2-sol", "high"],
 	},
 	tokensbd: {
 		scout: ["claude-haiku-5-5", "low"],
 		tester: ["claude-haiku-5-5", "low"],
-		coder: ["openai/gpt-6-luna", "medium"],
-		reviewer: ["openai/gpt-6-luna", "high"],
+		coder: ["openai/gpt-6-luna", "low"],
+		reviewer: ["openai/gpt-6-luna", "low"],
 	},
 };
 
@@ -96,7 +97,7 @@ for (const provider of ["anthropic", "openai-codex", "tokensbd"]) {
 
 	test(`${provider} rejects inherited routing to another subscription`, async (t) => {
 		isolateEnv(t);
-		const other = provider === "anthropic" ? "openai-codex/gpt-6.1-sol" : "anthropic/claude-sonnet-5-5";
+		const other = provider === "anthropic" ? "openai-codex/gpt-6.2-sol" : "anthropic/claude-sonnet-5-6";
 		const inherited: ChildModels = { cheap: other, balanced: other, strongest: other };
 		process.env[CHILD_MODELS_ENV] = JSON.stringify(inherited);
 		await assert.rejects(resolveOrcaModel(context(provider), "coder"), /worker must stay on/);
@@ -108,8 +109,8 @@ test("Tokens.bd uses Haiku for economical workers and Luna for coding", async (t
 	for (const [role, id, effort] of [
 		["scout", "claude-haiku-5-5", "low"],
 		["tester", "claude-haiku-5-5", "low"],
-		["coder", "openai/gpt-6-luna", "medium"],
-		["reviewer", "openai/gpt-6-luna", "high"],
+		["coder", "openai/gpt-6-luna", "low"],
+		["reviewer", "openai/gpt-6-luna", "low"],
 	] as const) {
 		const resolved = await resolveOrcaModel(context("tokensbd"), role);
 		assert.equal(resolved.model.id, id);
@@ -120,18 +121,17 @@ test("Tokens.bd uses Haiku for economical workers and Luna for coding", async (t
 test("switching the parent provider switches Orca policy without changing session", async (t) => {
 	isolateEnv(t);
 	const ctx = context("anthropic");
-	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-6");
 	ctx.model = model("openai-codex", "parent");
 	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "gpt-6.1-terra");
 	ctx.model = model("anthropic", "parent");
-	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-5");
+	assert.equal((await resolveOrcaModel(ctx, "coder")).model.id, "claude-sonnet-5-6");
 });
 
-test("switch offers stay between the two subscriptions and never reach pay-per-use tokens.bd", () => {
-	assert.equal(SWITCH_PROVIDERS.get("anthropic"), "openai-codex");
-	assert.equal(SWITCH_PROVIDERS.get("openai-codex"), "anthropic");
+test("switch offers stay between the subscriptions and never reach pay-per-use tokens.bd", () => {
+	assert.deepEqual(SWITCH_PROVIDERS.get("anthropic"), ["openai-codex"]);
+	assert.deepEqual(SWITCH_PROVIDERS.get("openai-codex"), ["anthropic"]);
 	assert.equal(SWITCH_PROVIDERS.get("tokensbd"), undefined);
-	assert.ok(![...SWITCH_PROVIDERS.values()].includes("tokensbd"));
 });
 
 test("limit errors are recognised; other failures are not", () => {
@@ -161,6 +161,9 @@ test("orca main models stay on their subscription and Ctrl+L cycles enabled ones
 	assert.equal(nextOrcaProvider("anthropic"), "tokensbd");
 	assert.equal(nextOrcaProvider("tokensbd"), "openai-codex");
 	assert.equal(nextOrcaProvider("other"), "openai-codex");
+	const loggedOut = (provider: string) => provider !== "tokensbd";
+	assert.equal(nextOrcaProvider("anthropic", loggedOut), "openai-codex");
+	assert.equal(nextOrcaProvider("openai-codex", (provider) => provider === "openai-codex"), "anthropic");
 });
 
 test("every enabled orca provider has an explicit worker policy", () => {
@@ -170,17 +173,19 @@ test("every enabled orca provider has an explicit worker policy", () => {
 	}
 });
 
-test("new orca sessions prefer Claude until a Claude window is used up and Codex still has quota", () => {
+test("new orca sessions prefer the startup provider unless only it is out of quota", () => {
 	const now = 1_800_000_000_000;
 	const used = (label: "5h" | "7d", fetchedAt = now) => ({ fetchedAt, windows: [{ label, remaining: 0 }] });
 	const open = { fetchedAt: now, windows: [{ label: "5h" as const, remaining: 50 }, { label: "7d" as const, remaining: 50 }] };
-	assert.equal(defaultOrcaProvider({}, now), "anthropic");
-	assert.equal(defaultOrcaProvider({ anthropic: open, "openai-codex": open }, now), "anthropic");
-	assert.equal(defaultOrcaProvider({ anthropic: used("5h"), "openai-codex": open }, now), "openai-codex");
-	assert.equal(defaultOrcaProvider({ anthropic: used("7d") }, now), "openai-codex");
-	assert.equal(defaultOrcaProvider({ anthropic: used("7d"), "openai-codex": used("5h") }, now), "anthropic");
-	// Expired readings say nothing about the quota.
-	assert.equal(defaultOrcaProvider({ anthropic: used("7d", now - MAX_AGE_MS) }, now), "anthropic");
+	for (const [primary, alternate] of [["anthropic", "openai-codex"], ["openai-codex", "anthropic"]] as const) {
+		const only = (provider: string) => provider === alternate;
+		assert.equal(defaultOrcaProvider(primary, {}, now, only), primary);
+		assert.equal(defaultOrcaProvider(primary, { [primary]: open, [alternate]: open }, now, only), primary);
+		assert.equal(defaultOrcaProvider(primary, { [primary]: used("5h"), [alternate]: open }, now, only), alternate);
+		assert.equal(defaultOrcaProvider(primary, { [primary]: used("7d") }, now, only), alternate);
+		assert.equal(defaultOrcaProvider(primary, { [primary]: used("7d"), [alternate]: used("5h") }, now, only), primary);
+		assert.equal(defaultOrcaProvider(primary, { [primary]: used("7d", now - MAX_AGE_MS) }, now, only), primary);
+	}
 });
 
 const ids = {
@@ -212,4 +217,10 @@ test("orcaVariant drops version tokens", () => {
 	assert.equal(orcaVariant("gpt-6.1-sol"), "gpt-sol");
 	assert.equal(orcaVariant("claude-opus-5-5"), "claude-opus");
 	assert.equal(orcaVariant("claude-fable-5"), "claude-fable");
+});
+
+test("startup keeps the current provider if the alternate is logged out", () => {
+	const now = 1_800_000_000_000;
+	const used = { fetchedAt: now, windows: [{ label: "5h" as const, remaining: 0 }] };
+	assert.equal(defaultOrcaProvider("anthropic", { anthropic: used }, now, () => false), "anthropic");
 });
