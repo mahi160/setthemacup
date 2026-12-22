@@ -3,32 +3,35 @@
     "name": "commit",
     "tier": "cheap",
     "thinking": "medium",
+    "thinkings": { "tokensbd": "low" },
     "prompt": "commit.md"
   },
   {
     "name": "pr",
     "tier": "balanced",
     "thinking": "medium",
+    "thinkings": { "tokensbd": "low" },
     "prompt": "pr.md"
   },
   {
     "name": "pr-check",
     "tier": "strongest",
-    "tiers": { "anthropic": "balanced" },
     "thinking": "high",
+    "thinkings": { "anthropic": "medium", "tokensbd": "low" },
     "prompt": "pr-check.md"
   },
   {
     "name": "review",
     "tier": "strongest",
-    "tiers": { "anthropic": "balanced" },
     "thinking": "high",
+    "thinkings": { "anthropic": "medium", "tokensbd": "low" },
     "prompt": "review.md"
   },
   {
     "name": "css-audit",
     "tier": "balanced",
     "thinking": "medium",
+    "thinkings": { "tokensbd": "low" },
     "prompt": "css-audit.md"
   }
 ]
