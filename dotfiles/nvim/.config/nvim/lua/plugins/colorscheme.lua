@@ -61,8 +61,14 @@ return {
       vim.g.gruvbox_material_better_performance = 1
       vim.g.gruvbox_material_background = "hard"
       vim.g.gruvbox_material_transparent_background = 2
-      -- vim.g.gruvbox_material_foreground = "mix"
-      -- vim.g.gruvbox_material_cursor = "green"
+      vim.api.nvim_create_autocmd("ColorScheme", {
+        pattern = "gruvbox-material",
+        callback = function()
+          -- Match the other Gruvbox selections without replacing syntax foregrounds.
+          vim.api.nvim_set_hl(0, "Visual", { bg = "#504945" })
+          vim.api.nvim_set_hl(0, "VisualNOS", { link = "Visual" })
+        end,
+      })
     end,
   },
 
@@ -73,6 +79,8 @@ return {
       vim.g.everforest_better_performance = 1
       vim.g.everforest_background = "hard"
       vim.g.everforest_transparent_background = 2
+      -- Match the selection surface used by Ghostty, pi, and lazygit.
+      vim.g.everforest_colors_override = { bg_visual = { "#414b50", "238" } }
     end,
   },
 
