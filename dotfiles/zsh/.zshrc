@@ -27,6 +27,7 @@ setopt hist_ignore_all_dups hist_reduce_blanks
 
 # ─── Aliases ──────────────────────────────────────────────────────────────────
 alias v="nvim"
+alias vi='XDG_CONFIG_HOME="$SETTHEMACUP/dotfiles/nvim/.config" NVIM_APPNAME=nvim-bare nvim'
 alias lg="lazygit"
 alias ld="lazydocker"
 alias zc='dev --dir "$SETTHEMACUP" --name config'
