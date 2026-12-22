@@ -1,8 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaults, manualSettings, type Default } from '../data/defaults.ts';
+import { BREW_PREFIX } from '../lib/brew.ts';
 import { drifted, writeArgs } from '../lib/defaults.ts';
-import { exists } from '../lib/fs.ts';
+import { exists, readText } from '../lib/fs.ts';
 import * as launchd from '../lib/launchd.ts';
 import { binPath, compile } from '../lib/swift.ts';
 import type { Ctx, Step } from '../types.ts';
@@ -19,6 +20,26 @@ const CAPS_TO_CONTROL = '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x7
 
 const groups = () => [...new Set(defaults.map((d) => d.group))];
 
+/** Included by /etc/pam.d/sudo and kept across macOS updates (Apple ships sudo_local.template) */
+const SUDO_LOCAL = '/etc/pam.d/sudo_local';
+const SUDO_LOCAL_MARK = '# Managed by setthemacup';
+/** Reattaches to the GUI session so Touch ID also works inside tmux (pam-reattach, CLI tools step) */
+export const PAM_REATTACH = `${BREW_PREFIX}/lib/pam/pam_reattach.so`;
+
+/**
+ * Touch ID for sudo. A PAM line naming a missing module breaks sudo, so pam_reattach is
+ * listed only once it is installed.
+ */
+export const sudoLocal = (reattach: boolean): string =>
+  [
+    `${SUDO_LOCAL_MARK} (macOS settings step): Touch ID for sudo`,
+    ...(reattach ? [`auth       optional       ${PAM_REATTACH} ignore_ssh`] : []),
+    'auth       sufficient     pam_tid.so',
+    '',
+  ].join('\n');
+
+const touchIdDone = () => readText(SUDO_LOCAL) === sudoLocal(exists(PAM_REATTACH));
+
 async function spotlightHotkeyOff(ctx: Ctx): Promise<boolean> {
   const r = await ctx.sh.capture(PLISTBUDDY, ['-c', 'Print :AppleSymbolicHotKeys:64:enabled', HOTKEYS(ctx)]);
   return r.ok && r.stdout.trim() === 'false';
@@ -34,6 +55,7 @@ export const macos: Step = {
     'Frees ⌘Space from Spotlight for Tinycast',
     'Caps Lock → Control via a hidutil LaunchAgent (no Karabiner)',
     'No startup chime (nvram, needs sudo)',
+    'Touch ID for sudo (/etc/pam.d/sudo_local, also inside tmux via pam-reattach)',
     'features.display: display scaling "More Space", the largest HiDPI mode of the built-in display',
   ],
 
@@ -42,6 +64,7 @@ export const macos: Step = {
     const extra: string[] = [];
     if (!(await spotlightHotkeyOff(ctx))) extra.push('⌘Space');
     if (!launchd.isInstalled(ctx, 'caps-to-control')) extra.push('Caps Lock');
+    if (!touchIdDone()) extra.push('Touch ID for sudo');
     if (!off.length && !extra.length) return { state: 'done', detail: `${defaults.length}/${defaults.length} applied` };
     return {
       state: off.length > defaults.length / 2 ? 'missing' : 'partial',
@@ -83,6 +106,19 @@ export const macos: Step = {
       const r = await ctx.sh.capture('nvram', ['StartupMute']);
       if (r.stdout.includes('%01')) return 'already muted';
       await ctx.sh.run('sudo', ['-A', 'nvram', 'StartupMute=%01']);
+    });
+
+    await ctx.task('Touch ID for sudo', async () => {
+      if (touchIdDone()) return 'already on';
+      const current = readText(SUDO_LOCAL);
+      if (current !== undefined && !current.startsWith(SUDO_LOCAL_MARK)) {
+        ctx.warn(`${SUDO_LOCAL} has your own edits; left alone. Add "auth sufficient pam_tid.so" to it by hand`);
+        return 'skipped';
+      }
+      const reattach = exists(PAM_REATTACH);
+      await ctx.sh.run('sudo', ['-A', 'tee', SUDO_LOCAL], { input: sudoLocal(reattach) });
+      await ctx.sh.run('sudo', ['-A', 'chmod', '444', SUDO_LOCAL]);
+      return reattach ? 'on (tmux too)' : 'on (not in tmux: pam-reattach missing)';
     });
 
     await ctx.task('Remove empty ~/Public and ~/Sites', async () => {

@@ -11,6 +11,7 @@ import { plist } from './lib/launchd.ts';
 import { parsePlan } from './lib/stow.ts';
 import { available, parse, select } from './plan.ts';
 import { steps } from './steps/index.ts';
+import { PAM_REATTACH, sudoLocal } from './steps/macos.ts';
 
 const ALL_ON = { flowd: true, vpn: true, pokemon: true, display: true, piNotifyIcon: true, claudeTmux: true };
 
@@ -34,6 +35,13 @@ test('parse reads flags and comma lists', () => {
   assert.equal(a.dryRun, true);
   assert.deepEqual(a.only, ['git', 'nvim']);
   assert.throws(() => parse(['--bogus']));
+});
+
+test('sudo_local: pam_reattach only when installed, and before pam_tid', () => {
+  assert.ok(!sudoLocal(false).includes(PAM_REATTACH));
+  const lines = sudoLocal(true).split('\n');
+  const reattach = lines.findIndex((l) => l.includes(PAM_REATTACH));
+  assert.ok(reattach >= 0 && reattach < lines.findIndex((l) => l.includes('pam_tid.so')));
 });
 
 test('step ids are unique', () => {
