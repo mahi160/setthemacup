@@ -97,7 +97,7 @@ export const extras: Step = {
     'features.pokemon: downloads a starter Pokemon for the Ghostty background (Alt+Q cycles)',
     'features.piNotifyIcon: builds the pi notification icon',
     'One LaunchAgent per entry in smb (config.json), mounting on login via Finder + Keychain',
-    'Menu bar app (login item): a shield toggles `vpn` (last gateway, else `vpn default`), a cup toggles `caffeinate -s -d`; right-click for gateways and Quit',
+    'Menu bar app (login item): a shield with a FortiClient-style menu for `vpn` (status, connect or switch gateways, disconnect, regional sites panel, log); the cup keeps the Mac awake while Pi works and for 15 minutes after, with Always On and Always Off overrides',
     'Weekly LaunchAgents: pi-prune, fnm multishell cleanup, brew/pnpm cache cleanup (replaces crontab)',
     'Daily `setup --sync`: anything you brew install, pnpm add -g or skills add by hand lands in the manifest (category Inbox); removals drop out; you get a notification and commit when ready',
   ],
@@ -140,7 +140,7 @@ export const extras: Step = {
     }
 
     await ctx.task('Menu bar (VPN, caffeinate)', async () => {
-      const compiled = await swift.compile(ctx, 'menubar');
+      const compiled = await swift.compile(ctx, 'menubar', 'PiActivity', 'VPNMenu');
       // A new binary: reload so the running copy restarts (kickstart -k left it stopped)
       return (await launchd.install(ctx, menubar(ctx), compiled)) ? 'updated' : 'up to date';
     });
