@@ -14,12 +14,12 @@ after(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 const model = (provider, id) => ({ provider, id });
-function fixture({ success = true, off = false, compaction = {modelOverrides: {}} } = {}) {
+function fixture({ success = true, off = false, compaction = {modelOverrides: {}}, defaultProvider } = {}) {
 	const handlers = new Map(), commands = new Map(), shortcuts = new Map();
 	let active = ["delegate"], switches = 0;
 	const notices = [];
 	const catalog = [
-		model("anthropic", "claude-opus-5-5"), model("openai-codex", "gpt-6.1-sol"),
+		model("anthropic", "claude-sonnet-5-6"), model("openai-codex", "gpt-6.2-sol"),
 		model("tokensbd", "openai/gpt-6-luna"),
 		model("anthropic", "claude-haiku-5-5"), model("tokensbd", "claude-haiku-5-5"),
 	];
@@ -29,7 +29,7 @@ function fixture({ success = true, off = false, compaction = {modelOverrides: {}
 		sessionManager: { getEntries: () => [{type: "message"}] },
 		ui: { notify: (text) => notices.push(text), select: async () => undefined },
 	};
-	orca({
+	const api = {
 		on: (name, fn) => handlers.set(name, fn),
 		registerFlag: () => {}, getFlag: () => off,
 		registerTool: () => {},
@@ -37,9 +37,11 @@ function fixture({ success = true, off = false, compaction = {modelOverrides: {}
 		registerShortcut: (name, shortcut) => shortcuts.set(name, shortcut),
 		getActiveTools: () => active, setActiveTools: tools => {active = tools;},
 		setModel: async m => {switches++; if (success) ctx.model = m; return success;},
-		getSettings: () => ({compaction}),
-	});
-	return {ctx, handlers, commands, shortcuts, notices, catalog, switches: () => switches, active: () => active, allowSwitch: () => {success = true;}};
+		getSettings: () => ({compaction, defaultProvider}),
+		sendUserMessage: () => {},
+	};
+	orca({...api, sendUserMessage: (text) => api.sendUserMessage(text)});
+	return {api, ctx, handlers, commands, shortcuts, notices, catalog, switches: () => switches, active: () => active, allowSwitch: () => {success = true;}};
 }
 
 test("failed cycle does not advance the provider; a later successful attempt uses the same target", async () => {
@@ -54,10 +56,33 @@ test("failed cycle does not advance the provider; a later successful attempt use
 	assert.equal(f.switches(), 2);
 });
 
+test("fresh startup pins the configured Codex subscription to GPT-6.2 Sol", async () => {
+	const f = fixture({defaultProvider: "openai-codex"});
+	f.ctx.sessionManager.getEntries = () => [];
+	await f.handlers.get("session_start")({reason: "startup"}, f.ctx);
+	assert.deepEqual(f.ctx.model, model("openai-codex", "gpt-6.2-sol"));
+});
+
+test("/new retains the Orca provider across extension replacement", async () => {
+	for (const provider of ["openai-codex", "tokensbd", "anthropic"]) {
+		const previous = fixture();
+		previous.ctx.model = previous.catalog.find(m => m.provider === provider);
+		await previous.handlers.get("session_start")({reason: "resume"}, previous.ctx);
+		await previous.handlers.get("session_shutdown")({reason: "new"}, previous.ctx);
+
+		const next = fixture();
+		next.ctx.sessionManager.getEntries = () => [];
+		await next.handlers.get("session_start")({reason: "new"}, next.ctx);
+		assert.equal(next.ctx.model.provider, provider);
+		await next.handlers.get("model_select")({}, next.ctx);
+		assert.equal(next.ctx.model.provider, provider);
+	}
+});
+
 test("an unavailable model choice does not persist overrides or announce success", async () => {
 	const f = fixture({success: false});
 	await f.handlers.get("session_start")({}, f.ctx);
-	await f.commands.get("orca-model").handler("gpt-6.1-sol", f.ctx);
+	await f.commands.get("orca-model").handler("gpt-6.2-sol", f.ctx);
 	assert.equal(existsSync(join(dir, "orca.json")), false);
 	assert.equal(f.ctx.model.provider, "anthropic");
 	assert.ok(!f.notices.some(s => s.includes(" main → ")));
@@ -66,7 +91,7 @@ test("an unavailable model choice does not persist overrides or announce success
 test("successful model choice selects and persists only the intended provider", async () => {
 	const f = fixture();
 	await f.handlers.get("session_start")({}, f.ctx);
-	await f.commands.get("orca-model").handler("gpt-6.1-sol", f.ctx);
+	await f.commands.get("orca-model").handler("gpt-6.2-sol", f.ctx);
 	assert.equal(f.ctx.model.provider, "openai-codex");
 	assert.deepEqual(JSON.parse(readFileSync(join(dir, "orca.json"), "utf8")), {});
 });
@@ -81,16 +106,31 @@ test("ambiguous exact ids require selection; cancellation leaves the model uncha
 	assert.equal(f.switches(), 0);
 });
 
-test("missing cycle targets leave the provider unchanged", async () => {
+test("cycle skips subscriptions without an authenticated main model", async () => {
 	const f = fixture();
 	await f.handlers.get("session_start")({}, f.ctx);
 	const at = f.catalog.findIndex(m => m.provider === "tokensbd" && m.id === "openai/gpt-6-luna");
 	const [target] = f.catalog.splice(at, 1);
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
-	assert.equal(f.switches(), 0);
+	assert.equal(f.ctx.model.provider, "openai-codex");
 	f.catalog.push(target);
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
+	assert.equal(f.ctx.model.provider, "anthropic");
+	await f.shortcuts.get("ctrl+l").handler(f.ctx);
 	assert.equal(f.ctx.model.provider, "tokensbd");
+});
+
+test("a usage limit on Claude offers Codex and continues after confirmation", async () => {
+	const f = fixture();
+	const asked = [], sent = [];
+	f.ctx.ui.confirm = async (title, body) => { asked.push(body); return true; };
+	f.api.sendUserMessage = (text) => sent.push(text);
+	await f.handlers.get("session_start")({}, f.ctx);
+	await f.handlers.get("agent_end")({messages: [{role: "assistant", stopReason: "error", errorMessage: "You've hit your usage limit"}]}, f.ctx);
+	await f.handlers.get("agent_settled")({aborted: false}, f.ctx);
+	assert.equal(f.ctx.model.provider, "openai-codex");
+	assert.match(asked[0], /Switch this session to Codex/);
+	assert.deepEqual(sent, ["Continue where you left off."]);
 });
 
 test("persistence errors are reported without claiming a saved choice", async () => {
@@ -100,7 +140,7 @@ test("persistence errors are reported without claiming a saved choice", async ()
 	try {
 		const f = fixture();
 		await f.handlers.get("session_start")({}, f.ctx);
-		await f.commands.get("orca-model").handler("gpt-6.1-sol", f.ctx);
+		await f.commands.get("orca-model").handler("gpt-6.2-sol", f.ctx);
 		assert.equal(f.ctx.model.provider, "openai-codex");
 		assert.ok(f.notices.some(s => s.includes("could not be saved")));
 		assert.ok(!f.notices.some(s => s.includes(" main → ")));
@@ -129,10 +169,10 @@ test("failed Orca activation restores the previous tool selection", async () => 
 });
 
 test("compaction notices use exact provider keys, merged values and once-per-model delivery", async () => {
-	const key = "anthropic/claude-opus-5-5";
+	const key = "anthropic/claude-sonnet-5-6";
 	for (const [overrides, expected] of [
 		[{[key]: {reserveTokens: 100}}, 0],
-		[{"other/claude-opus-5-5": {reserveTokens: 100}}, 1],
+		[{"other/claude-sonnet-5-6": {reserveTokens: 100}}, 1],
 	]) {
 		const f = fixture({compaction: {reserveTokens: 123, keepRecentTokens: 456, modelOverrides: overrides}});
 		await f.handlers.get("session_start")({}, f.ctx);
