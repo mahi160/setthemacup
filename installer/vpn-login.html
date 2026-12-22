@@ -25,7 +25,7 @@
     .ship { animation: float 1.5s ease-in-out infinite alternate; }
     .fire { animation: flicker .14s steps(2) infinite alternate; }
     .stars { animation: drift 2s linear infinite; }
-    .timer::before { animation: drain 5s linear forwards; }
+    .timer::before { animation: drain 3s linear forwards; /* = the span below */ }
     .done svg * { animation-play-state: paused; }
   }
   @keyframes float { to { transform: translateY(-3px); } }
@@ -61,17 +61,17 @@
   </svg>
   <div class="label">✓ VPN login accepted</div>
   <h1>Into the tunnel…</h1>
-  <small>This tab closes in <span>5</span>s</small>
+  <small>This tab closes in <span>3</span>s</small>
   <div class="timer" aria-hidden="true"></div>
 </main>
 <script>
-  const seconds = document.querySelector('span');
-  for (let i = 1; i < 5; i++) setTimeout(() => seconds.textContent = 5 - i, i * 1000);
+  const seconds = document.querySelector('span'), total = Number(seconds.textContent);
+  for (let i = 1; i < total; i++) setTimeout(() => seconds.textContent = total - i, i * 1000);
   setTimeout(() => {
     document.body.classList.add('done');
     document.title = document.querySelector('h1').textContent = 'Login complete';
     document.querySelector('small').textContent = 'You can close this tab.';
     window.close();
-  }, 5000);
+  }, total * 1000);
 </script>
 </html>
