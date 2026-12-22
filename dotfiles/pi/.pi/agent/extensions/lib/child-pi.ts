@@ -43,7 +43,7 @@ export interface RunOptions {
 	signal?: AbortSignal;
 	onLog: (line: string) => void;
 	onTool: (label: string) => void; // "" clears the current-tool display
-	onText: (recentLines: string[]) => void; // streamed model output, last N non-empty lines
+	onText: (text: string) => void; // accumulated streamed model output
 	onAsk: (req: AskRequest) => Promise<AskAnswer>;
 }
 
@@ -151,7 +151,7 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 
 		let stderr = "";
 		let settled = false;
-		const textAcc = { value: "" };
+		let streamedText = "";
 		const usage = emptyUsage();
 		let lastError: string | undefined;
 
@@ -227,14 +227,8 @@ export function runChildPi(opts: RunOptions): Promise<RunResult> {
 				case "message_update": {
 					const ame = (data.assistantMessageEvent ?? {}) as { type?: string; delta?: string };
 					if (ame.type === "text_delta" && ame.delta) {
-						textAcc.value += ame.delta;
-						opts.onText(
-							textAcc.value
-								.split("\n")
-								.map((l) => l.trim())
-								.filter(Boolean)
-								.slice(-2),
-						);
+						streamedText += ame.delta;
+						opts.onText(streamedText);
 					}
 					break;
 				}
