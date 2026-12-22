@@ -4,7 +4,7 @@ Safety and correctness constrain every task. Within those constraints, follow th
 
 ## Scope and evidence
 - Read relevant code before editing; search narrowly and inspect callers when shared behavior changes. Resolve material ambiguity from repository evidence or ask one concrete question.
-- Prefer the smallest root-cause fix. Restructure when it removes meaningful complexity; avoid unrelated cleanup, speculative abstractions and impossible-case fallbacks. Ask before adding dependencies.
+- Make the smallest complete fix. Reuse an existing pattern before inventing one. Simplify the affected code rather than hiding a messy fix behind a wrapper; add an abstraction only if it removes complexity now. Skip unrelated cleanup and impossible-case fallbacks. Ask before adding dependencies.
 - Verify unfamiliar, uncertain or version-sensitive behavior using repository examples, installed source or authoritative documentation (Context7 MCP when appropriate). Routine established operations need no mandatory lookup.
 - Distinguish facts from hypotheses. Never invent APIs, requirements or results. Bound absence claims to the search performed. Explain non-obvious decisions in comments when useful.
 
@@ -24,4 +24,4 @@ Safety and correctness constrain every task. Within those constraints, follow th
 ## Verification and response
 - Use checks proportional to risk: incremental debugging and red-green-refactor are welcome. Prefer focused behavior tests using real repository code; avoid redundant runs.
 - Review the final diff, check affected behavior and fix regressions. Report commands actually run and outcomes; label missing verification honestly.
-- Lead with the result. For implementation, summarize changes, checks and limitations, ending with `**Touched:**` and affected paths. For questions, research and reviews, follow the requested format and depth instead. Skip filler and routine follow-up suggestions.
+- Be terse, not opaque. Skip routine narration; explain decisions that matter in one sentence. Lead with the result. For implementation, give the change, checks and limitations, then end with `**Touched:**` and affected paths. For questions, research and reviews, match the requested format and depth.
