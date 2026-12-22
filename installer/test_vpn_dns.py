@@ -5,26 +5,33 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import mock_open, patch
+from unittest.mock import patch
 
 import dns.message
 import dns.rrset
 
-from vpn_dns import Policy, Routes, answer, split_dns
+from vpn_dns import Policy, Routes, answer
+
+SITES = 'example.net example.eu example.au'
 
 
 class SplitDNS(unittest.IsolatedAsyncioTestCase):
-    def test_regions(self):
-        regions = Policy('example.net')
-        for name in ('example.net', 'a.b.EXAMPLE.net.', 'labs.example.com', 'livepolls.example.eu', 'a.example.au',
-                     'a.b.example.ae.', 'example.co.uk', 'eu.example.io'):
-            self.assertTrue(regions.matches(name))
-        self.assertEqual(Policy('example.org').domains, {'example.org'})
-        for name in ('notexample.net', 'example.au.other.com', 'example.net.other.com', 'example.org.example.org.invalid'):
-            self.assertFalse(regions.matches(name))
+    def test_policy_covers_listed_domains_and_subdomains(self):
+        policy = Policy('Example.net example.eu')
+        for name in ('example.net', 'a.b.EXAMPLE.net.', 'livepolls.example.eu'):
+            self.assertTrue(policy.matches(name))
+        for name in ('notexample.net', 'example.com', 'example.eu.other.com', 'example.net.other.com'):
+            self.assertFalse(policy.matches(name))
+
+    def test_subdomain_alone_leaves_its_parent_and_siblings_out(self):
+        policy = Policy('www.example.org')
+        self.assertTrue(policy.matches('www.example.org'))
+        self.assertTrue(policy.matches('a.www.example.org'))
+        self.assertFalse(policy.matches('example.org'))
+        self.assertFalse(policy.matches('eu.example.org'))
 
     async def test_split(self):
-        policy = Policy('example.net')
+        policy = Policy(SITES)
         routes = Routes('ppp1', '', '')
         events = []
 
@@ -67,7 +74,7 @@ class SplitDNS(unittest.IsolatedAsyncioTestCase):
                                subprocess.CompletedProcess([], 0), subprocess.CalledProcessError(1, 'swanctl'),
                                subprocess.CompletedProcess([], 0, stdout='interface: en0')]
             with self.assertRaises(subprocess.CalledProcessError):
-                await answer(query, Policy('example.net'), ['vpn'], routes)
+                await answer(query, Policy(SITES), ['vpn'], routes)
         self.assertFalse((Path(runtime) / 'swanctl.conf').exists())
 
     async def test_one_stalled_dns_server_does_not_fail_the_lookup(self):
@@ -82,7 +89,7 @@ class SplitDNS(unittest.IsolatedAsyncioTestCase):
         # The client gives up long before a stalled server's timeout
         with patch('dns.asyncquery.udp_with_fallback', upstream):
             async with asyncio.timeout(1):
-                response = await answer(query, Policy('example.net'), ['stalled', 'ok'], Routes('ppp1', '', ''))
+                response = await answer(query, Policy(SITES), ['stalled', 'ok'], Routes('ppp1', '', ''))
         self.assertEqual(response.rcode(), dns.rcode.NOERROR)
 
     async def test_slow_child_that_lands_after_timeout_still_answers(self):
@@ -97,14 +104,48 @@ class SplitDNS(unittest.IsolatedAsyncioTestCase):
                                subprocess.CompletedProcess([], 0), subprocess.TimeoutExpired('swanctl', 20),
                                subprocess.CompletedProcess([], 0, stdout='interface: utun5'),
                                subprocess.CompletedProcess([], 0, stdout='interface: utun5')]
-            self.assertTrue((await answer(query, Policy('example.net'), ['vpn'], routes)).answer)
+            self.assertTrue((await answer(query, Policy(SITES), ['vpn'], routes)).answer)
         self.assertEqual(routes.known, {'1.1.1.1'})
+
+    def test_restore_unroutes_sites_switched_off(self):
+        # The log from before a change of regional sites: questionpro.io is now off
+        routes = Routes('ppp1', '', '')
+        routes.gateway = {'9.9.9.9'}
+        routed = {'1.1.1.1', '2.2.2.2', '3.3.3.3'}
+
+        def route(args, **kwargs):
+            if 'delete' in args:
+                routed.discard(args[-3])
+            interface = 'ppp1' if args[-1] in routed else 'en0'
+            return subprocess.CompletedProcess(args, 0, stdout=f'interface: {interface}')
+
+        with patch('subprocess.run', route), patch.object(sys, 'platform', 'darwin'):
+            routes.restore('1.1.1.1=www.example.com 2.2.2.2=eu.example.io 3.3.3.3 9.9.9.9=vpn.example.com',
+                           Policy('example.com'))
+        self.assertEqual(routed, {'1.1.1.1', '3.3.3.3'})
+        # Still covered, or from an older log without names: restored by heal()
+        self.assertEqual(routes.known, {'1.1.1.1', '3.3.3.3'})
+
+    def test_restore_never_deletes_an_ipsec_child(self):
+        # Deleting a child SA makes the FortiGate intercept the whole tunnel: IPsec keeps
+        # the route until a reconnect, and heal() won't bring it back after one
+        routes = Routes('utun5', '/swanctl', '')
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout='interface: utun5')
+
+        with patch('subprocess.run', run), patch.object(sys, 'platform', 'darwin'):
+            routes.restore('2.2.2.2=eu.example.io', Policy('example.com'))
+        self.assertFalse([args for args in calls if args[0] == '/swanctl' or 'delete' in args])
+        self.assertEqual(routes.known, set())
 
     async def test_heal_restores_routes_lost_on_reconnect(self):
         # A new helper after a reconnect gets the old addresses; DNS answers are cached
         # elsewhere, so no query arrives to route them again.
         routes = Routes('ppp1', '', '')
-        # 9.9.9.9 is the gateway: all regions matches its name, but the tunnel runs over it
+        # 9.9.9.9 is the gateway: a listed domain can match its name, but the tunnel runs over it
         routes.gateway = {'9.9.9.9'}
         routes.known.update(['1.1.1.1', '8.8.8.8', '9.9.9.9'])
         routed = set()
@@ -122,24 +163,3 @@ class SplitDNS(unittest.IsolatedAsyncioTestCase):
             routed.clear()  # link dropped: its routes are gone
             await routes.heal()
             self.assertEqual(routed, {'1.1.1.1', '8.8.8.8'})
-
-    def test_linux_route_only_domains_fit_resolved_links(self):
-        domains = Policy('example.net').domains
-        links = {}
-        targets = {}
-
-        def configure(args, **kwargs):
-            if args[:2] == ['resolvectl', 'domain']:
-                links[args[2]] = args[3:]
-            if args[:2] == ['resolvectl', 'dns']:
-                targets[args[2]] = args[3:]
-
-        self.enterContext(patch.object(sys, 'platform', 'linux'))
-        self.enterContext(patch('subprocess.run', configure))
-        self.enterContext(patch('builtins.open', mock_open()))
-        self.enterContext(patch('fcntl.ioctl', side_effect=[f'vpndns{i}'.encode() for i in range(12)]))
-        with split_dns('ipsec0', domains, ''):
-            self.assertIn('ipsec0', links)
-            self.assertTrue(all(0 < len(zones) <= 256 for zones in links.values()))
-            self.assertEqual({z for zones in links.values() for z in zones}, {'~' + d for d in domains})
-            self.assertEqual(targets, {link: ['127.0.0.1'] for link in links})
