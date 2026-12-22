@@ -36,7 +36,7 @@ interface OAuthAccess {
 
 // Direct-token OpenAI OAuth cannot read the legacy Codex quota endpoint.
 export function isQuotaProvider(provider: string): provider is QuotaProvider {
-	return provider === "anthropic" || provider === "openai-codex";
+	return (QUOTA_PROVIDERS as readonly string[]).includes(provider);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -224,7 +224,7 @@ export function renderTmuxUsage(readings: Partial<Record<QuotaProvider, QuotaSna
 	if (!shown.length) return "";
 	// A provider whose weekly quota is used up is hidden until it resets.
 	const providers = shown.filter((provider) => !quotaExhausted(readings[provider], "7d", now));
-	if (!providers.length) return ` ${fg("error", "out of token, out of mind")} `;
+	if (!providers.length) return "";
 	return ` ${providers.map((provider) => {
 		const snapshot = readings[provider];
 		const parts = quotaParts(snapshot, now);
