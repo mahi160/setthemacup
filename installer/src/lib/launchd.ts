@@ -66,7 +66,14 @@ export async function install(ctx: Ctx, agent: Agent, reload = false): Promise<b
   const changed = writeFile(ctx, path, plist(agent)) !== 'unchanged';
   const loaded = await ctx.sh.ok('launchctl', ['print', `${domain()}/${label}`]);
   if (!changed && loaded && !reload) return false;
-  if (loaded) await ctx.sh.run('launchctl', ['bootout', `${domain()}/${label}`], { allowFail: true });
+  if (loaded) {
+    await ctx.sh.run('launchctl', ['bootout', `${domain()}/${label}`], { allowFail: true });
+    // bootout returns before the job is gone; bootstrapping then fails with "5: Input/output
+    // error" and leaves the agent unloaded. Wait up to 5 s for it to go
+    for (let i = 0; i < 50 && !ctx.dryRun && (await ctx.sh.ok('launchctl', ['print', `${domain()}/${label}`])); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
   await ctx.sh.run('launchctl', ['bootstrap', domain(), path]);
   return true;
 }
