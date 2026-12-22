@@ -7,8 +7,8 @@
 | Tier | `anthropic` | `openai-codex` | `tokensbd` |
 |---|---|---|---|
 | cheap | `claude-haiku-5-5` | `gpt-6-luna` | `claude-haiku-5-5` |
-| balanced | `claude-sonnet-5-5` | `gpt-6.1-terra` | `deepseek-ai/deepseek-v4.1-flash-1017` |
-| strongest | `claude-opus-5-5` | `gpt-6.1-sol` | `openai/gpt-6-luna` |
+| balanced | `claude-sonnet-5-6` | `gpt-6.1-terra` | `deepseek-ai/deepseek-v4.1-flash-1017` |
+| strongest | `claude-opus-5-6` | `gpt-6.2-sol` | `openai/gpt-6-luna` |
 
 These are exact provider IDs. `tokensbd` is an OpenAI-compatible gateway configured in the tracked `models.json` (its `apiKey` is `$TOKENSBD_API_KEY`, resolved at request time from `private.env`); its ids keep the upstream slash, so `tokensbd/claude-haiku-5-5` splits only at the provider. An `openai` API-key session, Bedrock, and other providers require a session selection, even if their model names resemble the presets.
 
@@ -18,16 +18,18 @@ These are exact provider IDs. `tokensbd` is an OpenAI-compatible gateway configu
 
 | Role | Claude model | Codex model | tokensbd model | Thinking |
 |---|---|---|---|---|
-| scout | Haiku 5.5 (cheap) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
-| tester | Haiku 5.5 (cheap) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
-| coder | Sonnet 5.5 (balanced) | Terra 6.1 (balanced) | GPT-6 Luna (strongest) | medium |
-| reviewer | Sonnet 5.5 (balanced) | Sol 6.1 (strongest) | GPT-6 Luna (strongest) | high |
+| scout | Haiku 5.5 (cheap, medium) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
+| tester | Haiku 5.5 (cheap, medium) | Luna (cheap) | Claude Haiku 5.5 (cheap) | low |
+| coder | Sonnet 5.6 (balanced) | Terra 6.1 (balanced) | GPT-6 Luna (strongest, low) | medium |
+| reviewer | Opus 5.6 (strongest, medium) | Sol 6.2 (strongest) | GPT-6 Luna (strongest, low) | high |
 
-The Codex set targets the Plus plan: OpenAI's 5h estimates are about twice as many Terra messages as Sol, so Sol is kept for reviews and the main session. Fable and Astra are never preset.
+tokens.bd is pay-per-use, so everything on it runs at low effort: Orca roles, Spawn commands (`thinkings`), and the main session (`modelThinkingLevels`).
 
-Role defaults are declared once, with only provider-specific deviations listed. Orca selects the policy from the current parent provider on every launch. It rejects cross-subscription inherited routing; missing models or authentication fail explicitly. Moving the whole session to the other subscription always asks first (`SWITCH_PROVIDERS`, Claude ↔ Codex only; tokens.bd is pay-per-use and never offered): at session start when Claude's quota is used up, and after a main-session run settles with a usage-limit error (`isLimitError`), then it continues on the new subscription. A "no" is kept for the session. Workers never fall back to another subscription. Other providers retain their explicit session selection and cheap/cheap/balanced/balanced role tiers with low/low/medium/high effort.
+The Codex set targets the Plus plan. Terra stays on bounded coder work only: in Codex Terminal-Bench 4.1 runs, Terra 6.1 passed fewer tasks than Sol 6.2 (53.3% vs 61.5%) while using about twice the output tokens per task, so a Terra main session would not save quota. Sol 6.2 is both the main model and the strongest tier. Fable and Astra are never preset.
 
-An `ORCA_MAIN_MODELS` entry may set `disabled: true`. That keeps the provider out of Ctrl+L and out of the default when a session starts without a provider, while `/orca-model` can still pin it and its `POLICIES` worker routes stay available. No provider is currently disabled.
+Role defaults are declared once, with only provider-specific deviations listed. Orca selects the policy from the current parent provider on every launch. It rejects cross-subscription inherited routing; missing models or authentication fail explicitly. Moving the whole session to another subscription always asks first (`SWITCH_PROVIDERS`, Claude ↔ Codex; tokens.bd is pay-per-use and never offered): at session start when the startup subscription's quota is used up, and after a main-session run settles with a usage-limit error (`isLimitError`), then it continues on the new subscription. A "no" is kept for the session. Workers never fall back to another subscription. Other providers retain their explicit session selection and cheap/cheap/balanced/balanced role tiers with low/low/medium/high effort.
+
+An `ORCA_MAIN_MODELS` entry may set `disabled: true`. Ctrl+L also skips subscriptions whose main model has no authentication. `disabled` keeps the provider out of Ctrl+L and out of the default when a session starts without a provider, while `/orca-model` can still pin it and its `POLICIES` worker routes stay available. No provider is currently disabled.
 
 Other jobs retain the shared tier presets above:
 
@@ -45,7 +47,7 @@ Other jobs retain the shared tier presets above:
 
 Scouts and testers omit MCP servers and skill discovery; repository context, permission controls and usage extensions remain enabled. Other roles and fast commands keep their usual resources.
 
-Role tools and prompts stay in Orca; Spawn's `commands.json` assigns tiers and thinking levels, with an optional `tiers` map that overrides the tier per parent provider. Pi applies each model's supported thinking levels.
+Role tools and prompts stay in Orca; Spawn's `commands.json` assigns tiers and thinking levels, with an optional `thinkings` map that overrides the thinking level per parent provider (Claude runs `/review` and `/pr-check` on Opus 5.6 at medium). Claude's main session is Sonnet 5.6 at high (`modelThinkingLevels` in `settings.json`), with Opus kept for review; `/orca-model opus` pins Opus for hard sessions. The main session accounts for most Claude spend, while reviews are rare and benefit most from the stronger model. Pi applies each model's supported thinking levels.
 
 The Orca main session retains design, judgment, and tightly coupled implementation. It delegates on explicit request or for substantial, bounded tasks when isolation, parallelism, or reduced context outweigh coordination overhead; `coder` handles well-specified, independently checkable changes, not a line-count threshold. Assignments include a concrete correctness check and explicit verification owner; the caller owns final verification and reuses worker evidence without duplicate checks. Coders run serially; independent read-only roles may run in parallel, and reviews remain request-only. The prompt directs diagnosis before retry, retry only after correcting the cause, and main-session takeover on demonstrated capability failure or after at most two failed attempts. This is prompted takeover, not automatic retry or escalation machinery; fixed routing, models, and effort remain unchanged. See the [model-efficiency research](../../../../../../docs/research/model-efficiency.md) for vendor effort guidance and subscription-accounting caveats.
 
@@ -55,7 +57,7 @@ Orca checks effective merged global/project settings when pinning a model. A mod
 
 ## Explicit startup models
 
-Pi does not expose CLI model-selection provenance through the extension context. Orca therefore does not guess whether the current model was explicit or a default. Use `pi --orca-off --model <id>` to preserve an explicit selection at startup without model pinning or delegation; `/orca` can enable it later. The Q&A launcher uses this opt-out. Ordinary launches keep the existing default and quota policy.
+Pi does not expose CLI model-selection provenance through the extension context. Orca therefore does not guess whether the current model was explicit or a default. Use `pi --orca-off --model <id>` to preserve an explicit selection at startup without model pinning or delegation; `/orca` can enable it later. The Q&A launcher uses this opt-out. Ordinary launches honor Pi's configured Claude or Codex provider and pin that subscription's Orca main model. The configured default is Codex GPT-6.2 Sol.
 
 ## Other providers
 
