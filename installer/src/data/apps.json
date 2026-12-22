@@ -17,6 +17,7 @@
     {"name":"lazydocker","category":"Dev","desc":"Docker TUI (`ld`)"},
     {"name":"lazysql","category":"Dev","desc":"SQL TUI — MySQL, PostgreSQL, SQLite, MSSQL"},
     {"name":"terminal-notifier","category":"System","desc":"Notifications from pi"},
+    {"name":"pam-reattach","category":"System","desc":"Touch ID for sudo inside tmux"},
     {"name":"mole","category":"System","desc":"Disk analyzer + app uninstaller (`mo analyze`, `mo uninstall`) — run by hand"},
     {"name":"openfortivpn","category":"System","desc":"FortiGate VPN with SAML/SSO (`vpn`)"},
     {"name":"strongswan","category":"System","desc":"IPsec IKEv2 for FortiGate SAML gateways (`vpn`)"},
