@@ -25,32 +25,50 @@ if [[ ! -L "$cache_dir" ]] && mkdir -p "$cache_dir" 2>/dev/null && [[ -O "$cache
    [[ -f "$cache_file" && ! -L "$cache_file" && -O "$cache_file" ]]; then
   if { IFS= read -r cached_at && IFS= read -r cached; } < "$cache_file" 2>/dev/null &&
      [[ "$cached_at" =~ ^[1-9][0-9]{0,9}$ && "$cached" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] &&
-     (( now >= cached_at && now - cached_at < 60 )); then
-    printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
-    exit 0
+     (( now >= cached_at )); then
+    if (( now - cached_at < 60 )); then
+      printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+      exit 0
+    fi
+  else
+    cached_at=''
+    cached=''
   fi
 fi
 
 auth_file="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/auth.json"
-key="${TOKENSBD_API_KEY:-}"
-[[ -n "$key" ]] || key="$(python3 -c 'import json,sys
+auth_key="$(python3 -c 'import json,sys
 try:
     entry = json.load(open(sys.argv[1]))["tokensbd"]
     if entry.get("type") == "api_key" and entry.get("key"):
         print(entry["key"], end="")
 except Exception:
     pass' "$auth_file" 2>/dev/null)"
-[[ -n "$key" ]] || { [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ && $((now - cached_at)) -lt 900 ]] && printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"; exit 0; }
 
-balance="$(curl -fsS --max-time 5 -H "Authorization: Bearer $key" -H 'Accept: application/json' \
-  https://tokens.bd/v1/tokens/usage 2>/dev/null |
-  python3 -c 'import json,sys
+fetch_balance() {
+  curl -fsS --max-time 5 -H "Authorization: Bearer $1" -H 'Accept: application/json' \
+    https://tokens.bd/v1/tokens/usage 2>/dev/null |
+    python3 -c 'import json,sys
 try:
     value = json.load(sys.stdin)["wallet"]["balanceUsd"]
     if isinstance(value, (int, float)) and value >= 0:
         print(f"${value:.2f}", end="")
 except Exception:
-    pass' 2>/dev/null)"
+    pass' 2>/dev/null
+}
+
+# The tmux server keeps environment variables from when it started. Try that
+# key first, but fall back to pi's current key when the server's copy expired.
+balance=""
+for key in "${TOKENSBD_API_KEY:-}" "$auth_key"; do
+  [[ -n "$key" ]] || continue
+  balance="$(fetch_balance "$key")"
+  [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] && break
+done
+[[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] || {
+  [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ && $((now - cached_at)) -lt 900 ]] && printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+  exit 0
+}
 
 if [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]]; then
   if [[ ! -L "$cache_dir" && -d "$cache_dir" && -O "$cache_dir" ]]; then
