@@ -20,17 +20,17 @@
   "warnings": {
     "anthropicExtraUsage": false
   },
-  "defaultProvider": "tokensbd",
-  "defaultModel": "meta/muse-ember-1.1",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.2-sol",
   "enabledModels": [
     "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
     "tokensbd/meta/muse-ember-1.1",
     "tokensbd/openai/gpt-6-luna",
     "tokensbd/claude-haiku-5-5",
     "anthropic/claude-haiku-5-5",
-    "anthropic/claude-opus-5-5",
-    "anthropic/claude-sonnet-5-5",
-    "openai-codex/gpt-6.1-sol",
+    "anthropic/claude-opus-5-6",
+    "anthropic/claude-sonnet-5-6",
+    "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6-luna",
     "openai-codex/gpt-6.1-terra"
   ],
@@ -39,10 +39,10 @@
     "reserveTokens": 40000,
     "keepRecentTokens": 50000,
     "modelOverrides": {
-      "anthropic/claude-opus-5-5": {
+      "anthropic/claude-opus-5-6": {
         "reserveTokens": 750000
       },
-      "anthropic/claude-sonnet-5-5": {
+      "anthropic/claude-sonnet-5-6": {
         "reserveTokens": 750000
       },
       "anthropic/claude-haiku-5-5": {
@@ -85,14 +85,15 @@
     "extensions/pi-stats/index.ts",
     "extensions/pi-title/index.ts"
   ],
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.11.0",
   "modelThinkingLevels": {
     "anthropic/claude-haiku-5-5": "medium",
-    "anthropic/claude-sonnet-5-5": "medium",
-    "anthropic/claude-opus-5-5": "medium",
-    "openai-codex/gpt-6.1-sol": "medium",
+    "anthropic/claude-sonnet-5-6": "high",
+    "anthropic/claude-opus-5-6": "medium",
+    "openai-codex/gpt-6.2-sol": "medium",
     "openai-codex/gpt-6.1-terra": "medium",
-    "openai-codex/gpt-6-luna": "low"
+    "openai-codex/gpt-6-luna": "low",
+    "tokensbd/openai/gpt-6-luna": "low"
   },
   "deviceId": "87852102-3f1e-40e3-ab9b-c4a500ea171d",
   "extensionChangelogVersions": {
