@@ -1,6 +1,6 @@
 # Tests pass on Linux
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** S
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -19,5 +19,5 @@
 Find each cause (likely GNU vs BSD tools, `/bin/bash`, or a missing binary) and fix the code. If a test needs a tool that isn't installed, skip it with a reason. Don't weaken assertions.
 
 ## Done when
-- [ ] `cd installer && pnpm test` has 0 failures on Arch.
-- [ ] `pnpm typecheck` passes.
+- [x] `cd installer && pnpm test` has 0 failures on Arch.
+- [x] `pnpm typecheck` passes.

@@ -36,7 +36,7 @@ You are probably working **on the live server**.
 ## Tickets
 Foundation
 - [x] [28 — Clean tree, publish sharer, record private values](28-human-prerequisites.md) · human
-- [ ] [29 — Tests pass on Linux](29-tests-on-linux.md) · S
+- [x] [29 — Tests pass on Linux](29-tests-on-linux.md) · S
 - [ ] [30 — Arch test container and CI](30-arch-test-container-and-ci.md) · M
 - [ ] [31 — Platform support in the runner](31-platform-support.md) · M
 

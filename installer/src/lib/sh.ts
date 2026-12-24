@@ -103,6 +103,8 @@ export class Shell {
         stderr += d;
         feed(d);
       });
+      // A child can exit before reading stdin (EPIPE); its exit code still decides the result
+      child.stdin?.on('error', () => {});
       if (!opts.interactive) child.stdin?.end(opts.input ?? '');
       child.on('error', (err) => {
         const result = { code: 127, stdout, stderr: String(err.message), ok: false };
