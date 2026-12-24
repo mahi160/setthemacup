@@ -40,6 +40,12 @@ export function serverPaths({ server }: Config) {
   };
 }
 
+/** The compose profiles that get containers: `sharer` is left out without a repo to build it from */
+export function serverProfiles({ server }: Config): string[] {
+  const profiles = server.profiles.split(',').map((p) => p.trim()).filter(Boolean);
+  return profiles.filter((p) => p !== 'sharer' || server.sharerRepo);
+}
+
 /** The env file for server/compose.yml */
 export function serverEnv(config: Config, host: Host, secrets: Secrets): string {
   const { server } = config;

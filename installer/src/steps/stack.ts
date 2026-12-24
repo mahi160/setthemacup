@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
-import { SERVER_SECRETS, SHARER_SRC, serverEnv, serverPaths, serverSecrets } from '../lib/server-env.ts';
+import { SERVER_SECRETS, SHARER_SRC, serverEnv, serverPaths, serverProfiles, serverSecrets } from '../lib/server-env.ts';
 import { pushPrivate } from '../lib/sync.ts';
 import type { Ctx, Step } from '../types.ts';
 import { missingDirs, mountedUuid } from './disk.ts';
@@ -66,7 +66,6 @@ const URLS: [string, string, string, string][] = [
 
 const composeFile = (ctx: Ctx) => join(ctx.repo, 'server/compose.yml');
 const envFile = (ctx: Ctx) => join(ctx.home, '.local/state/setthemacup/server.env');
-const profiles = (ctx: Ctx) => ctx.config.server.profiles.split(',').map((p) => p.trim()).filter(Boolean);
 
 /** Container names compose.yml would create for these profiles */
 export function containerNames(compose: string, enabled: string[]): string[] {
@@ -97,7 +96,7 @@ async function checkData(ctx: Ctx): Promise<void> {
     refuse(ctx, `the data disk (server.dataDisk) is not mounted on ${dataDir}; run \`setup --only disk\``);
   }
   const { movies, series, books, music, downloads, new: incoming, share_dir } = paths;
-  const needed = [movies, series, books, music, downloads, incoming, ...(profiles(ctx).includes('sharer') ? [share_dir] : [])];
+  const needed = [movies, series, books, music, downloads, incoming, ...(serverProfiles(ctx.config).includes('sharer') ? [share_dir] : [])];
   const missing = needed.filter((d) => !exists(d));
   if (missing.length) refuse(ctx, `missing folders: ${missing.join(', ')}; run \`setup --only disk\``);
 }
@@ -286,12 +285,11 @@ export const stack: Step = {
   },
 
   async run(ctx) {
-    let enabled = profiles(ctx);
+    const enabled = serverProfiles(ctx.config);
     if (!(await ctx.task('Data disk and folders', () => checkData(ctx)))) return;
     if (!(await ctx.task('Docker', () => enableDocker(ctx)))) return;
-    if (enabled.includes('sharer') && !ctx.config.server.sharerRepo) {
+    if (!ctx.config.server.sharerRepo && ctx.config.server.profiles.split(',').some((p) => p.trim() === 'sharer')) {
       ctx.warn('server.sharerRepo is empty: leaving out the sharer profile.');
-      enabled = enabled.filter((p) => p !== 'sharer');
     }
     if (!(await ctx.task('Existing containers', () => checkContainers(ctx, enabled)))) return;
     if (enabled.includes('sharer') && !(await ctx.task('Sharer source', (progress) => sharerSource(ctx, progress)))) return;
@@ -305,9 +303,9 @@ export const stack: Step = {
 
   async nextSteps(ctx) {
     const host = (await lanIp(ctx)) ?? '<server ip>';
-    const enabled = profiles(ctx);
+    const enabled = serverProfiles(ctx.config);
     const steps = URLS.filter(([profile]) => enabled.includes(profile)).map(([, name, scheme, port]) => `${name}: ${scheme}://${host}:${port}`);
-    if (enabled.includes('sharer') && ctx.config.server.sharerRepo) {
+    if (enabled.includes('sharer')) {
       steps.push(`Sharer: the tailnet address from \`tailscale serve status\`; user admin, password in ${SERVER_SECRETS}`);
     }
     steps.push('Log in again so `docker` works without sudo');

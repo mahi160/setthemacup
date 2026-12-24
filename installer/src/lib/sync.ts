@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { INBOX, loadIgnore, loadManifest, saveManifest, type Ignore, type Manifest, type Package } from '../data/manifest.ts';
 import { BREW } from './brew.ts';
+import { loadPrivateEnv } from './private.ts';
 import type { Shell } from './sh.ts';
 
 export interface Inventory {
@@ -132,6 +133,28 @@ export const summarize = (c: Changes): string => {
   return [part('Added', 'added'), part('Removed', 'removed')].filter(Boolean).join(' · ');
 };
 
+/**
+ * `git commit` in the private repo. A fresh server has no git identity yet, so on Linux a missing name or
+ * email is passed for this commit only: from private.env, else the GitHub login and its noreply address.
+ */
+export async function commitPrivate(sh: Shell, dir: string, message: string, platform = process.platform): Promise<void> {
+  const identity: string[] = [];
+  if (platform !== 'darwin') {
+    const env = loadPrivateEnv(join(dir, 'private.env'));
+    let login = '';
+    const githubLogin = async () => (login ||= (await sh.capture('gh', ['api', 'user', '--jq', '.login'])).stdout.trim());
+    for (const [key, own, fallback] of [
+      ['user.name', env.GIT_NAME, ''],
+      ['user.email', env.GIT_EMAIL, '@users.noreply.github.com'],
+    ] as const) {
+      if ((await sh.capture('git', ['config', key], { cwd: dir })).stdout.trim()) continue;
+      const value = own || ((await githubLogin()) && `${login}${fallback}`);
+      if (value) identity.push('-c', `${key}=${value}`);
+    }
+  }
+  await sh.run('git', [...identity, 'commit', '-qm', message], { cwd: dir });
+}
+
 /** Commit and push the private settings repo (~/.config/setthemacup) if anything changed. */
 export async function pushPrivate(sh: Shell, opts: { dryRun?: boolean } = {}): Promise<string> {
   const dir = join(homedir(), '.config/setthemacup');
@@ -140,7 +163,7 @@ export async function pushPrivate(sh: Shell, opts: { dryRun?: boolean } = {}): P
   const changed = lines(status.stdout).map((l) => l.slice(3));
   if (!changed.length || opts.dryRun) return changed.length ? `private: ${changed.join(', ')}` : '';
   await sh.run('git', ['add', '-A'], { cwd: dir });
-  await sh.run('git', ['commit', '-qm', `sync: ${changed.join(', ')}`], { cwd: dir });
+  await commitPrivate(sh, dir, `sync: ${changed.join(', ')}`);
   await sh.run('git', ['push', '-q'], { cwd: dir, allowFail: true });
   return `private: ${changed.join(', ')}`;
 }

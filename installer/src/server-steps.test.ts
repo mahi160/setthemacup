@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from './lib/config.ts';
+import { serverProfiles } from './lib/server-env.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { backupUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
@@ -148,10 +149,21 @@ test('access: a failing sshd -t or an ineffective drop-in is removed, without a 
 
 test('access: Funnel is reset before serving', async () => {
   const funnel = (c: string) => (c === 'tailscale serve status --json' ? { stdout: '{"AllowFunnel":{"h:443":true}}' } : github('')(c));
-  const { ctx, ran, warnings } = fake(funnel, { profiles: 'arr, sharer' });
+  const { ctx, ran, warnings } = fake(funnel, { profiles: 'arr, sharer', sharerRepo: 'me/sharer' });
   await access.run(ctx);
   assert.deepEqual(ran.filter((c) => c.includes('tailscale ') && !c.includes('systemctl')), ['sudo -A tailscale funnel reset', 'sudo -A timeout 30 tailscale serve --bg 8080']);
   assert.match(warnings.join(), /Funnel was on/);
+});
+
+test('sharer: without a repo, neither the stack nor tailscale serve has it', async () => {
+  const { ctx, ran, warnings } = fake(github(''), { profiles: 'arr,sharer' });
+  await access.run(ctx);
+  assert.ok(!ran.some((c) => c.includes('tailscale serve')));
+  assert.deepEqual(serverProfiles(ctx.config), ['arr']);
+  ctx.config.server.dataDir = serverFolders();
+  ctx.repo = join(import.meta.dirname, '../..');
+  await stack.run(ctx);
+  assert.match(warnings.join(), /leaving out the sharer profile/);
 });
 
 test('disk: a missing data disk creates nothing', async () => {
@@ -270,6 +282,13 @@ test('backup: the service runs the root-owned copy with literal arguments', () =
   const { ctx } = fake(undefined, { configDir: '/srv/a b/$x%y', dataDir: '/mnt/data' });
   const service = backupUnits(ctx)['setthemacup-backup.service']!;
   assert.ok(service.includes('ExecStart=/usr/local/lib/setthemacup/backup.sh "/srv/a b/$$x%%y" "/mnt/data/Backup/homelab" "/mnt/data" ""\n'));
+});
+
+test('backup: an unmounted data disk lets the script run and fail; without a UUID the mount is required', () => {
+  const service = (dataDisk: string) => backupUnits(fake(undefined, { dataDisk, dataDir: '/mnt/data' }).ctx)['setthemacup-backup.service']!;
+  assert.match(service(UUID), /^WantsMountsFor="\/mnt\/data"$/m);
+  assert.ok(!service(UUID).includes('RequiresMountsFor'));
+  assert.match(service(''), /^RequiresMountsFor="\/mnt\/data"$/m);
 });
 
 test('monitor: the ntfy address only reaches curl through stdin; without it there is no notifier', async () => {

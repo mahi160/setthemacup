@@ -231,7 +231,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Private settings <code class="step-id">--only private</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Restore private.env, VPN gateways and local aliases from your private GitHub repo</p>
-          <ul><li>Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once, then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; the daily sync commits and pushes any changes</li></ul>
+          <ul><li>Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once, then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; on macOS the daily sync commits and pushes any changes</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>git</code></span></p>
         </div>
       </li>
@@ -267,7 +267,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Tailscale + SSH <code class="step-id">--only access</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Tailscale login, SSH server with your GitHub keys, password login off</p>
-          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys from <code>github.com/&lt;git.name&gt;.keys</code> to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With the <code>sharer</code> profile: <code>tailscale serve</code> for port 8080 (tailnet only); Funnel is turned off if on</li></ul>
+          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys from <code>github.com/&lt;git.name&gt;.keys</code> to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With the <code>sharer</code> profile and <code>server.sharerRepo</code> set: <code>tailscale serve</code> for port 8080 (tailnet only); Funnel is turned off if on</li></ul>
           
         </div>
       </li>

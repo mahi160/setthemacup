@@ -56,7 +56,7 @@ On macOS a daily job runs `setup --sync`: install something by hand (`brew insta
 This repo is public. Everything personal (git identity, work folder, notes vaults, SMB shares, VPN gateways, machine-only aliases) lives in a **private** repo, `<you>/setthemacup-private`, cloned to `~/.config/setthemacup`:
 
 - **New Mac:** run the one-liner. After CLI tools, the *Private settings* step logs in with `gh` and clones that repo. Nothing to type.
-- **Very first time:** there's no such repo yet, so it asks each value once ([what it asks](private.env.example)) and creates the private repo from your answers.
+- **Very first time:** there's no such repo yet, so it asks each value once ([what it asks](private.env.example)) and creates the private repo from your answers. On a server with no git identity yet, that commit (and later ones setup makes there) uses those values, without touching the git config.
 - **Changes:** edit files in `~/.config/setthemacup`. On a Mac the daily sync commits and pushes them; on a server, do it yourself.
 
 The flowd database is backed up daily to a private release on your journal repo and restored from there on a new Mac.
@@ -114,7 +114,7 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
 | `shareDir` | What sharer serves; empty = `<dataDir>/Share` |
 | `timezone` | For the containers (`UTC`) |
 | `profiles` | Which parts of the stack run: `media`, `arr`, `books`, `ai`, `infra`, `files`, `sharer` (all) |
-| `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out |
+| `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out, `tailscale serve` included |
 | `ntfyUrl` | Where failed backups and disk warnings are sent; empty = no messages |
 
 `git.name` **must be your GitHub username**: its keys may log in to the server, and the repo's default is the owner's. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
@@ -170,7 +170,7 @@ Restore happens by itself in the **Restore** step: when `configDir` is missing o
 
 ### Monitoring
 
-`smartd` watches the disks, and `/` is scrubbed monthly when it is btrfs. With `ntfyUrl` set, a failed backup run and SMART warnings are sent there by root-owned files under `/usr/local/lib/setthemacup` and `/etc/setthemacup`; `smartd` then reads `/etc/setthemacup/smartd.conf` instead of `/etc/smartd.conf`. A backup that never starts because the data disk can't be mounted sends nothing. After changing the address, run `setup --only monitor`.
+`smartd` watches the disks, and `/` is scrubbed monthly when it is btrfs. With `ntfyUrl` set, a failed backup run and SMART warnings are sent there by root-owned files under `/usr/local/lib/setthemacup` and `/etc/setthemacup`; `smartd` then reads `/etc/setthemacup/smartd.conf` instead of `/etc/smartd.conf`. With `dataDisk` set, a data disk that can't be mounted fails the backup run, so it is reported too; without it, a mount of your own on `dataDir` that fails keeps the backup from starting, and nothing is sent. After changing the address, run `setup --only monitor`.
 
 ### Moving an existing Docker server over
 

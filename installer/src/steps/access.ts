@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
+import { serverProfiles } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
 
 const DROPIN = '/etc/ssh/sshd_config.d/50-keys-only.conf';
@@ -118,8 +119,6 @@ async function loggedIn(ctx: Ctx): Promise<boolean> {
   return r.ok && ['Running', 'Stopped', 'Starting', 'NeedsMachineAuth'].includes(JSON.parse(r.stdout).BackendState);
 }
 
-const sharer = (ctx: Ctx) => ctx.config.server.profiles.split(',').some((p) => p.trim() === 'sharer');
-
 async function serve(ctx: Ctx): Promise<string> {
   const status = await ctx.sh.capture('tailscale', ['serve', 'status', '--json']);
   if (!status.ok && !ctx.dryRun) throw new Error('could not read `tailscale serve status`');
@@ -141,7 +140,7 @@ export const access: Step = {
     'Enables `sshd` and `tailscaled`; runs `tailscale up` if logged out (prints a URL)',
     'Adds the keys from `github.com/<git.name>.keys` to `authorized_keys`, removing none',
     'Turns password and root SSH login off, only when `authorized_keys` has a key from another machine',
-    'With the `sharer` profile: `tailscale serve` for port 8080 (tailnet only); Funnel is turned off if on',
+    'With the `sharer` profile and `server.sharerRepo` set: `tailscale serve` for port 8080 (tailnet only); Funnel is turned off if on',
   ],
 
   async check(ctx) {
@@ -184,7 +183,7 @@ export const access: Step = {
       return 'password login off';
     });
 
-    if (sharer(ctx)) await ctx.task('Tailscale serve (sharer)', () => serve(ctx));
+    if (serverProfiles(ctx.config).includes('sharer')) await ctx.task('Tailscale serve (sharer)', () => serve(ctx));
   },
 
   async nextSteps(ctx) {

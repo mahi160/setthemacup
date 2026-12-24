@@ -19,12 +19,15 @@ export function backupUnits({ config }: Pick<Ctx, 'config'>): Record<string, str
   const args = [configDir, serverPaths(config).backup_dir, dataDir, dataDisk];
   const bad = args.slice(0, 3).find((d) => !isAbsolute(d) || d.includes('\n'));
   if (bad !== undefined) throw new Error(`server folders must be absolute or ~/ paths: ${bad}`);
+  // Wants: with a data disk, backup.sh checks its UUID and fails, which OnFailure= reports; a Requires failure
+  // reports nothing. Without one the script cannot check, so the mount stays required.
+  const mounts = dataDisk ? 'WantsMountsFor' : 'RequiresMountsFor';
   return {
     [`${NAME}.service`]: `[Unit]
 Description=setthemacup: back up the server config folder
 Requires=docker.service
 After=docker.service
-RequiresMountsFor=${word(dataDir)}
+${mounts}=${word(dataDir)}
 
 [Service]
 Type=oneshot

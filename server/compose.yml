@@ -2,11 +2,11 @@
 # HOMELAB DOCKER COMPOSE STACK
 # ============================================
 # Single source of truth for the whole homelab. Bring everything up with:
-#   ./setup.sh
-# or manually:
-#   docker compose up -d
+#   setup --only stack
+# or manually, with the env file setup generates:
+#   docker compose -p homelab-stack --env-file ~/.local/state/setthemacup/server.env -f ~/.setup/server/compose.yml up -d
 #
-# Requires .env in the same directory (see .env.example / .env).
+# See env.example for the variables.
 # ============================================
 
 services:

@@ -4,6 +4,7 @@ import * as p from '@clack/prompts';
 import { loadConfig } from '../lib/config.ts';
 import { exists, link } from '../lib/fs.ts';
 import { FIELDS, PRIVATE_ENV, loadPrivateEnv, renderPrivateEnv } from '../lib/private.ts';
+import { commitPrivate } from '../lib/sync.ts';
 import type { Ctx, Step } from '../types.ts';
 
 /** Private settings live in their own private GitHub repo, cloned here */
@@ -59,7 +60,7 @@ async function createFromPrompts(ctx: Ctx, repo: string): Promise<void> {
   writeFileSync(PRIVATE_ENV, renderPrivateEnv(values), { mode: 0o600 });
   await ctx.sh.run('git', ['init', '-q', '-b', 'main'], { cwd: PRIVATE_DIR });
   await ctx.sh.run('git', ['add', '-A'], { cwd: PRIVATE_DIR });
-  await ctx.sh.run('git', ['commit', '-qm', 'Initial private settings'], { cwd: PRIVATE_DIR });
+  await commitPrivate(ctx.sh, PRIVATE_DIR, 'Initial private settings');
   await ctx.sh.run('gh', ['repo', 'create', repo, '--private', '--description', 'Private values for setthemacup', '--source', PRIVATE_DIR, '--remote', 'origin', '--push']);
 }
 
@@ -71,7 +72,7 @@ export const privateSettings: Step = {
     `Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones <you>/${PRIVATE_REPO_NAME} (private) to ~/.config/setthemacup over HTTPS`,
     'No such repo yet: asks for each value once, then creates the private repo from your answers',
     'Already cloned: pulls the latest',
-    'Links local.zsh into ~/.config/zsh; the daily sync commits and pushes any changes',
+    'Links local.zsh into ~/.config/zsh; on macOS the daily sync commits and pushes any changes',
   ],
   requires: ['gh', 'git'],
 
