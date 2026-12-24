@@ -20,7 +20,8 @@ export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/th
 # ~/.local/bin — helpers linked from $SETTHEMACUP/bin + compiled Swift binaries
 # ~/.local/share/fnm — fnm (installed by bootstrap.sh, not Homebrew)
 # $PNPM_HOME/bin — pnpm global packages (pi, …)
-export PNPM_HOME="$HOME/Library/pnpm"
+if [[ $OSTYPE == darwin* ]]; then export PNPM_HOME="$HOME/Library/pnpm"
+else export PNPM_HOME="$HOME/.local/share/pnpm"; fi
 for _p in "$HOME/.local/share/fnm" "$PNPM_HOME/bin" "$HOME/.local/bin"; do
   case ":$PATH:" in
     *":$_p:"*) ;;
@@ -28,7 +29,7 @@ for _p in "$HOME/.local/share/fnm" "$PNPM_HOME/bin" "$HOME/.local/bin"; do
   esac
 done
 unset _p
-. "$HOME/.cargo/env"
+[[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
 
 # Vite+ bin (https://viteplus.dev)
-. "/Users/mahi/.config/vite-plus/env"
+[[ -f "$HOME/.config/vite-plus/env" ]] && . "$HOME/.config/vite-plus/env"

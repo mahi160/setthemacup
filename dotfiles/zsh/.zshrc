@@ -89,7 +89,7 @@ fi
 export PI_CACHE_RETENTION=long
 
 # Vite+ bin (https://viteplus.dev)
-. "$HOME/.config/vite-plus/env"
+[[ -f "$HOME/.config/vite-plus/env" ]] && . "$HOME/.config/vite-plus/env"
 
 # Work LAN CA from the private repo, so Node (pi MCP) trusts its hosts
 [[ -f "$HOME/.config/setthemacup/hub-ca.crt" ]] && export NODE_EXTRA_CA_CERTS="$HOME/.config/setthemacup/hub-ca.crt"

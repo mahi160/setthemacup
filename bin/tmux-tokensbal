@@ -27,7 +27,7 @@ if [[ ! -L "$cache_dir" ]] && mkdir -p "$cache_dir" 2>/dev/null && [[ -O "$cache
      [[ "$cached_at" =~ ^[1-9][0-9]{0,9}$ && "$cached" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] &&
      (( now >= cached_at )); then
     if (( now - cached_at < 60 )); then
-      printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+      printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s' "$sep" "$cached"
       exit 0
     fi
   else
@@ -66,7 +66,7 @@ for key in "${TOKENSBD_API_KEY:-}" "$auth_key"; do
   [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] && break
 done
 [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]] || {
-  [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ && $((now - cached_at)) -lt 900 ]] && printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+  [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ && $((now - cached_at)) -lt 900 ]] && printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s' "$sep" "$cached"
   exit 0
 }
 
@@ -78,8 +78,8 @@ if [[ "$balance" =~ ^\$[0-9]+\.[0-9][0-9]$ ]]; then
       mv -f "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp"
     fi
   fi
-  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$balance"
+  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s' "$sep" "$balance"
 elif [[ -n "$cached" && "$cached_at" =~ ^[0-9]+$ ]] && (( now >= cached_at && now - cached_at < 900 )); then
-  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s ' "$sep" "$cached"
+  printf '%s#[fg=#{@thm_gray}] #[fg=#{@thm_fg}]%s' "$sep" "$cached"
 fi
 exit 0

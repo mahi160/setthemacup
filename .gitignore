@@ -66,3 +66,6 @@ private.env
 
 # Installer logs + node deps
 logs/
+
+# pi extension linked from a local checkout (cellpi)
+dotfiles/pi/.pi/agent/extensions/cellpi

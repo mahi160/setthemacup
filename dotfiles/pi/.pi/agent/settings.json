@@ -6,7 +6,7 @@
     "imageWidthCells": 60
   },
   "steeringMode": "all",
-  "hideThinkingBlock": true,
+  "hideThinkingBlock": false,
   "markdown": {
     "mermaid": "final"
   },

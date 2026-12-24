@@ -4,6 +4,8 @@
  * A missing file is fine; a broken file or entry is reported once at session start.
  * An unreachable HTTP server is registered disabled and named in one line, because pi's own
  * failure warning dumps the whole error page. Enable it from /mcp once it is back.
+ * Probes run in the background: pi waits for the factory on every start and /new, and a server
+ * registered after load connects right away.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -26,8 +28,13 @@ async function isOffline(url: string): Promise<boolean> {
 	}
 }
 
-export default async function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI) {
 	if (!existsSync(FILE)) return;
+	// A probe can outlive its session (/new, /reload), where pi and ctx are stale.
+	let closed = false;
+	pi.on("session_shutdown", () => {
+		closed = true;
+	});
 	const errors: string[] = [];
 	let servers: Record<string, McpServerConfig> = {};
 	try {
@@ -36,25 +43,26 @@ export default async function (pi: ExtensionAPI) {
 	} catch (error) {
 		errors.push(String(error));
 	}
-	const checked = await Promise.all(
+	const offlineNames: string[] = [];
+	const registered = Promise.all(
 		Object.entries(servers).map(async ([name, config]) => {
 			const offline = config && "url" in config && config.enabled !== false && (await isOffline(config.url));
-			return { name, config, offline };
+			if (closed) return;
+			try {
+				pi.registerMcpServer(name, offline ? { ...config, enabled: false } : config);
+				if (offline) offlineNames.push(name);
+			} catch (error) {
+				errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+			}
 		}),
 	);
-	const offlineNames: string[] = [];
-	for (const { name, config, offline } of checked) {
-		try {
-			pi.registerMcpServer(name, offline ? { ...config, enabled: false } : config);
-			if (offline) offlineNames.push(name);
-		} catch (error) {
-			errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-		}
-	}
-	if (errors.length === 0 && offlineNames.length === 0) return;
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
-		if (errors.length > 0) ctx.ui.notify(`pi-private-mcp: ${FILE}\n${errors.join("\n")}`, "warning");
-		if (offlineNames.length > 0) ctx.ui.notify(`MCP offline: ${offlineNames.join(", ")} (enable in /mcp)`, "info");
+		// Not returned: pi waits for session_start handlers too.
+		void registered.then(() => {
+			if (closed) return;
+			if (errors.length > 0) ctx.ui.notify(`pi-private-mcp: ${FILE}\n${errors.join("\n")}`, "warning");
+			if (offlineNames.length > 0) ctx.ui.notify(`MCP offline: ${offlineNames.join(", ")} (enable in /mcp)`, "info");
+		});
 	});
 }

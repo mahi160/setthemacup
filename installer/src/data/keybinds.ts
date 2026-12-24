@@ -20,6 +20,7 @@ export const keybinds: Record<string, Keybind[]> = {
     { keys: 'C-a v', action: 'Copy mode (v select, y copy to clipboard)' },
     { keys: 'C-a m', action: 'Toggle mouse' },
     { keys: 'C-a S / N / @', action: 'Choose / new / kill session' },
+    { keys: 'C-a /', action: 'List every pi with status and preview (Enter jumps, Tab opens it in the popup)' },
     { keys: 'Alt-p', action: 'Popup shell in the current directory' },
     { keys: 'Alt-o', action: 'Ask pi a quick question (popup)' },
     { keys: 'Alt-j', action: 'Toggle private journal / planning: Today, Resume, Inbox, What now? (popup)' },
