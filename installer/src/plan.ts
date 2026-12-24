@@ -72,5 +72,6 @@ Usage: setup [options]
       --skip a,b     run everything except these
   -h, --help         this help
 
-Steps: system (Linux), homebrew, cli, private, dotfiles, git, nvim, ai, extras, flowd, apps, macos
+Steps: system (Linux), homebrew, cli, private, dotfiles, git,
+       disk (Linux), access (Linux), nvim, ai, extras, flowd, apps, macos
 Details: https://mahi160.github.io/setthemacup/`;

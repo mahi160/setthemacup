@@ -1,6 +1,6 @@
 # Data disk step
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -15,5 +15,5 @@
 5. Never call `mkfs`, `parted`, `wipefs` or `rm`.
 
 ## Done when
-- [ ] The fstab edit is a pure function with tests: add, already present, same mount point with another UUID (error).
-- [ ] `test:arch` dry run shows the commands.
+- [x] The fstab edit is a pure function with tests: add, already present, same mount point with another UUID (error).
+- [x] `test:arch` dry run shows the commands.

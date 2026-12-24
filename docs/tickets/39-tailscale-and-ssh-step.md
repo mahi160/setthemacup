@@ -1,6 +1,6 @@
 # Tailscale and SSH access step
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -15,5 +15,5 @@
 5. If profile `sharer` is on: `tailscale serve --bg 8080`. If Funnel is on, turn it off and warn.
 
 ## Done when
-- [ ] Test: no keys → password login is never disabled.
-- [ ] `test:arch` dry run shows the commands. No `tailscale funnel … on` path exists.
+- [x] Test: no keys → password login is never disabled.
+- [x] `test:arch` dry run shows the commands. No `tailscale funnel … on` path exists.

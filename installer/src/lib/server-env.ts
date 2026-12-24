@@ -23,13 +23,11 @@ export type Secrets = Record<keyof typeof SECRETS, string>;
 /** Compose reads a double-quoted value literally once `\`, `"` and `$` are escaped */
 export const quoteEnv = (value: string) => `"${value.replace(/[\\"$]/g, '\\$&')}"`;
 
-/** The env file for server/compose.yml */
-export function serverEnv(config: Config, host: Host, secrets: Secrets): string {
-  const { server } = config;
+/** The data folders, under the names server/compose.yml uses for them */
+export function serverPaths({ server }: Config) {
   const media = join(server.dataDir, 'Media');
   const downloads = join(server.dataDir, 'Downloads');
-  const env = {
-    config: server.configDir,
+  return {
     movies: join(media, 'Movies'),
     series: join(media, 'Series'),
     books: join(media, 'Books'),
@@ -39,6 +37,15 @@ export function serverEnv(config: Config, host: Host, secrets: Secrets): string 
     media,
     share_dir: server.shareDir || join(server.dataDir, 'Share'),
     backup_dir: server.backupDir || join(server.dataDir, 'Backup/homelab'),
+  };
+}
+
+/** The env file for server/compose.yml */
+export function serverEnv(config: Config, host: Host, secrets: Secrets): string {
+  const { server } = config;
+  const env = {
+    config: server.configDir,
+    ...serverPaths(config),
     server_ip: host.lanIp,
     tz: server.timezone,
     puid: String(host.uid),
