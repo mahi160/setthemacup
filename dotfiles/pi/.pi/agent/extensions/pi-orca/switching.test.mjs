@@ -29,7 +29,9 @@ function fixture({ success = true, off = false, compaction = {modelOverrides: {}
 		sessionManager: { getEntries: () => [{type: "message"}] },
 		ui: { notify: (text) => notices.push(text), select: async () => undefined },
 	};
+	const listeners = new Map();
 	const api = {
+		events: { on: (name, fn) => listeners.set(name, fn), emit: (name, data) => listeners.get(name)?.(data) },
 		on: (name, fn) => handlers.set(name, fn),
 		registerFlag: () => {}, getFlag: () => off,
 		registerTool: () => {},
@@ -181,4 +183,28 @@ test("compaction notices use exact provider keys, merged values and once-per-mod
 		assert.equal(notices.length, expected);
 		if (expected) assert.match(notices[0], /reserve 123, keep recent 456/);
 	}
+});
+
+test("a model picked from CellPi holds for the session and is not saved", async () => {
+	const path = join(dir, "orca.json");
+	rmSync(path, {recursive: true, force: true});
+	const f = fixture();
+	f.catalog.push(model("anthropic", "claude-opus-5-6"), model("google", "gemini"));
+	await f.handlers.get("session_start")({}, f.ctx);
+	const pick = async (provider, id) => {
+		f.api.events.emit("cellpi:model", {ref: `${provider}/${id}`});
+		f.ctx.model = model(provider, id);
+		await f.handlers.get("model_select")({model: f.ctx.model}, f.ctx);
+	};
+	await pick("anthropic", "claude-opus-5-6");
+	assert.equal(f.ctx.model.id, "claude-opus-5-6");
+	// A later terminal selection goes back to the picked model, not the default.
+	f.ctx.model = model("anthropic", "claude-haiku-5-5");
+	await f.handlers.get("model_select")({model: f.ctx.model}, f.ctx);
+	assert.equal(f.ctx.model.id, "claude-opus-5-6");
+	// Only orca's own subscriptions are accepted.
+	await pick("google", "gemini");
+	assert.equal(f.ctx.model.id, "claude-opus-5-6");
+	await f.commands.get("orca-model").handler("gpt-6.2-sol", f.ctx);
+	assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {});
 });
