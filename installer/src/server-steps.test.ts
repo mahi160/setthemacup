@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from './lib/config.ts';
-import { serverProfiles } from './lib/server-env.ts';
+import { resticEnv, serverProfiles } from './lib/server-env.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
-import { backupUnits } from './steps/backup.ts';
+import { backup, backupUnits, offsiteUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
 import { monitor } from './steps/monitor.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
@@ -316,4 +316,38 @@ test('monitor: the ntfy address only reaches curl through stdin; without it ther
   await monitor.run(bad.ctx);
   assert.match(bad.failed.join(), /server\.ntfyUrl must be/);
   assert.ok(!bad.failed.join().includes('not a url'));
+});
+
+test('offsite: not configured, nothing is installed', async () => {
+  const { ctx, ran, failed } = fake();
+  ctx.repo = join(import.meta.dirname, '../..');
+  await backup.run(ctx);
+  assert.deepEqual(failed, []);
+  assert.ok(!ran.some((c) => /offsite|restic/.test(c)), ran.join('\n'));
+});
+
+test('offsite: units run after a successful backup and name neither the repository nor the password', () => {
+  const resticRepo = 's3:s3.example.invalid/bucket';
+  const units = (server: Record<string, string>) => Object.values(offsiteUnits(fake(undefined, { resticRepo, dataDir: '/mnt/data', ...server }).ctx)).join('');
+  const all = units({ resticPaths: '/srv/a b, ~/docs', ntfyUrl: 'https://ntfy.example.invalid/t' });
+  assert.match(all, /^ExecStart=\/usr\/local\/lib\/setthemacup\/offsite\.sh upload "\/mnt\/data\/Backup\/homelab" "\/srv\/a b" "\/[^"]+\/docs"$/m);
+  assert.match(all, /^OnSuccess=setthemacup-offsite\.service$/m);
+  assert.match(all, /^OnFailure=setthemacup-notify-offsite\.service$/m);
+  assert.ok(!all.includes('example.invalid'));
+  assert.ok(!units({}).includes('notify'));
+  assert.throws(() => units({ resticPaths: 'relative' }), /absolute/);
+});
+
+test('offsite: the password is never generated, and credentials cannot replace the repository', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'restic-'));
+  const [secrets, credentials] = [join(dir, 'server-secrets.env'), join(dir, 'restic.env')];
+  const { ctx } = fake(undefined, { resticRepo: 'b2:bucket:path' });
+  assert.equal(resticEnv(ctx.config, secrets, credentials), undefined);
+  assert.ok(!existsSync(secrets));
+  writeFileSync(secrets, 'RESTIC_PASSWORD="it\'s"\n');
+  writeFileSync(credentials, 'B2_ACCOUNT_ID=id\nRESTIC_REPOSITORY=other\n');
+  assert.equal(
+    resticEnv(ctx.config, secrets, credentials),
+    "# Written by setthemacup\nB2_ACCOUNT_ID='id'\nRESTIC_REPOSITORY='b2:bucket:path'\nRESTIC_PASSWORD='it'\\''s'\n",
+  );
 });

@@ -99,7 +99,9 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
     "timezone": "Etc/UTC",
     "profiles": "media,arr,books,ai,infra,files,sharer",
     "sharerRepo": "your-github-username/your-sharer-repo",
-    "ntfyUrl": "https://ntfy.example.com/your-topic"
+    "ntfyUrl": "https://ntfy.example.com/your-topic",
+    "resticRepo": "s3:s3.example.com/your-bucket",
+    "resticPaths": ""
   }
 }
 ```
@@ -115,6 +117,8 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
 | `profiles` | Which parts of the stack run: `media`, `arr`, `books`, `ai`, `infra`, `files`, `sharer` (all) |
 | `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out, `tailscale serve` included |
 | `ntfyUrl` | Where failed backups and disk warnings are sent; empty = no messages |
+| `resticRepo` | A [restic repository](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) for off-site backups; empty = none |
+| `resticPaths` | Extra folders to upload, comma-separated |
 
 Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once on the first run; a `git` block in `config.json` overrides it. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
 
@@ -159,13 +163,38 @@ Ports marked "LAN, tailnet" listen on every interface, and Docker's rules bypass
 
 ### Backups and restore
 
-Every day at 03:30 the stack's containers are stopped, `configDir` is archived to `configs_<date>.tar.gz` in the backup folder (root only, newest 7 kept), and they are started again. Media, shares, caches, logs and Ollama models are not in it, and by default the archive is on the data disk: copy it elsewhere if you need to survive that disk. Run one now with `sudo systemctl start setthemacup-backup`.
+Every day at 03:30 the stack's containers are stopped, `configDir` is archived to `configs_<date>.tar.gz` in the backup folder (root only, newest 7 kept), and they are started again. Media, shares, caches, logs and Ollama models are not in it, and by default the archive is on the data disk: set up the off-site backup below if you need to survive that disk. Run one now with `sudo systemctl start setthemacup-backup`.
 
 Restore happens by itself in the **Restore** step: when `configDir` is missing or has no files and the backup folder has an archive, it asks, then unpacks the newest usable one.
 
 - **New machine, same data disk:** set `dataDisk` and run the one-liner.
 - **Archive from elsewhere:** mount the disk first with `curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash -s -- --only private,disk`, copy the archive into the backup folder (`sudo cp`), then run `bash ~/.setup/bootstrap.sh`.
 - **Roll back a running server:** `docker compose -p homelab-stack down`, move `configDir` aside (`sudo mv ~/docker ~/docker.old`), then `setup --only restore,stack`.
+
+#### Off-site
+
+With `resticRepo` set, each successful backup is followed by a [restic](https://restic.net) upload of the backup folder and `resticPaths`, keeping 7 daily and 4 weekly snapshots. It runs after the containers are back up, and a failure leaves the local archives alone; it is sent to `ntfyUrl` when that is set.
+
+1. Choose a repository password and keep a copy outside this server (a password manager). **Without it the backup cannot be restored**; setup never generates it.
+2. In `~/.config/setthemacup/`, add `RESTIC_PASSWORD="..."` to `server-secrets.env`. A backend that needs credentials gets them in `restic.env` next to it, for example `AWS_ACCESS_KEY_ID="..."` and `AWS_SECRET_ACCESS_KEY="..."` (S3), or `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` (B2). Commit and push both.
+3. `setup --only system,backup`. It opens the repository, creating it if there is none.
+
+Upload now with `sudo systemctl start setthemacup-offsite`. The journal only has restic's exit status, since its messages can name the repository; to see them, or to list snapshots:
+
+```bash
+sudo bash -c 'set -a; . /etc/setthemacup/restic.env; exec restic snapshots'
+```
+
+Restore on a new machine (`dataDir` below; use your backup folder):
+
+1. `curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash -s -- --only private,disk,backup`
+2. Fetch the archives into the backup folder:
+   ```bash
+   sudo bash -c 'set -a; . /etc/setthemacup/restic.env; exec restic restore latest:/mnt/data/Backup/homelab --tag setthemacup --target /mnt/data/Backup/homelab'
+   ```
+3. `bash ~/.setup/bootstrap.sh`: the Restore step unpacks the newest one.
+
+The extra folders come back with `restic restore latest --tag setthemacup --include <folder> --target /`, run the same way.
 
 ### Monitoring
 

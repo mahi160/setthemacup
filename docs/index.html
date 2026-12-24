@@ -204,7 +204,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>System packages <code class="step-id">--only system</code> <span class="tag tag-soft">Arch</span> <span class="tag">always runs</span></h3>
           <p class="step-sum">Full upgrade, pacman and AUR packages, pnpm globals, zsh as login shell</p>
-          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>Makes zsh the login shell</li></ul>
+          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, restic, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>Makes zsh the login shell</li></ul>
           
         </div>
       </li>
@@ -293,8 +293,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-n" aria-hidden="true">11</div>
         <div class="step-body">
           <h3>Backups <code class="step-id">--only backup</code> <span class="tag tag-soft">Arch</span></h3>
-          <p class="step-sum">Daily backup of the server config folder, keeping 7</p>
-          <ul><li>Installs a root-owned copy of <code>server/backup.sh</code> and a systemd service and timer (daily, 03:30); re-run setup to update them</li><li>Stops the running containers of the stack, archives <code>server.configDir</code>, starts them again</li><li>Leaves out caches, logs, posters, trickplay images and Ollama models</li><li>Writes <code>configs_&lt;date&gt;.tar.gz</code> (0600) to the backup folder, which becomes root-only; the newest 7 are kept</li></ul>
+          <p class="step-sum">Daily backup of the server config folder, keeping 7, optionally uploaded off-site</p>
+          <ul><li>Installs a root-owned copy of <code>server/backup.sh</code> and a systemd service and timer (daily, 03:30); re-run setup to update them</li><li>Stops the running containers of the stack, archives <code>server.configDir</code>, starts them again</li><li>Leaves out caches, logs, posters, trickplay images and Ollama models</li><li>Writes <code>configs_&lt;date&gt;.tar.gz</code> (0600) to the backup folder, which becomes root-only; the newest 7 are kept</li><li>With <code>server.resticRepo</code> set: after each successful backup, restic uploads the backup folder and <code>server.resticPaths</code>, keeping 7 daily and 4 weekly snapshots; the password is <code>RESTIC_PASSWORD</code> in <code>server-secrets.env</code>, chosen by you</li><li>With it empty: nothing off-site is installed, and an earlier upload is removed (the repository is left alone)</li></ul>
           
         </div>
       </li>

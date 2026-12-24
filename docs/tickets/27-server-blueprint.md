@@ -60,5 +60,5 @@ Finish
 - [x] [44 — Docs](44-docs.md) · S
 - [ ] [45 — Rehearse on a blank VM](45-vm-rehearsal.md) · human
 - [ ] [46 — Move the current server over](46-migrate-current-server.md) · human + L
-- [ ] [47 — One /data mount for the arr apps](47-hardlinks.md) · M
-- [ ] [48 — Off-site backup](48-offsite-backup.md) · M
+- [ ] [47 — One /data mount for the arr apps](47-hardlinks.md) · M · blocked: mounts are in, the path changes in each app are the human's
+- [x] [48 — Off-site backup](48-offsite-backup.md) · M

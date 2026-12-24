@@ -30,6 +30,7 @@ test('server env: defaults', () => {
     downloads: '/mnt/data/Downloads/Downloads',
     new: '/mnt/data/Downloads/New',
     media: '/mnt/data/Media',
+    data: '/mnt/data',
     share_dir: '/mnt/data/Share',
     backup_dir: '/mnt/data/Backup/homelab',
     server_ip: '192.0.2.10',

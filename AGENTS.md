@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 ~/.setup/
 ├── bootstrap.sh              # entry point (curl | bash)
 ├── private.env.example       # template for ~/.config/setthemacup/private.env (never committed)
-├── server/                   # compose.yml (the stack), env.example, backup.sh (run by root from an installed copy)
+├── server/                   # compose.yml (the stack), env.example, backup.sh + offsite.sh (run by root from installed copies)
 ├── installer/                # self-contained Node package; run pnpm commands from here
 │   ├── package.json          # pnpm 12, @clack/prompts; TypeScript runs natively in Node (no build)
 │   ├── tsconfig.json
@@ -71,7 +71,7 @@ Run order is `installer/src/steps/index.ts`. Homebrew (macOS) or System packages
 | `access` | Tailscale + SSH | Arch | sshd + tailscaled, `tailscale up`, GitHub keys, password login off only with a key from another machine, `tailscale serve` for sharer |
 | `restore` | Restore | Arch | newest `configs_*.tar.gz` into an empty `server.configDir` |
 | `stack` | Server stack | Arch | Docker, env file + secrets, sharer source, `compose up -d`, weekly image prune |
-| `backup` | Backups | Arch | root-owned copy of `server/backup.sh`, daily timer, 7 kept |
+| `backup` | Backups | Arch | root-owned copy of `server/backup.sh`, daily timer, 7 kept; with `server.resticRepo`, `server/offsite.sh` uploads with restic after it |
 | `monitor` | Monitoring | Arch | `smartd`, monthly btrfs scrub, ntfy messages when `server.ntfyUrl` is set |
 | `nvim` | Neovim | both | LazyVim headless sync + clean |
 | `ai` | AI skills | both | skills from `data/skills.json` (`--agent pi` → `~/.agents/skills`) |
@@ -111,7 +111,7 @@ The server steps and `server/compose.yml`; user docs are in `README.md`. You may
 - **State:** all app data is a bind mount under `server.configDir`. No named volumes
 - **Disks:** never format, partition or delete user data. The installer only mounts
 - **Root:** anything root runs on a timer or event is an installed root-owned file, never a file in the repo or the home folder
-- **Private values** (IPs, disk UUID, identifying paths, secrets, private repo names, the ntfy URL) live in the private repo's `config.json`
+- **Private values** (IPs, disk UUID, identifying paths, secrets, private repo names, the ntfy URL, the restic repository) live in the private repo's `config.json`
 - A new service needs a `profiles:` entry and `container_name` in compose, its folders in `CONFIG_DIRS` (`steps/stack.ts`) and a row in the README ports table
 
 ## Packages — `installer/src/data/*.json`
@@ -267,7 +267,7 @@ The server steps and `server/compose.yml`; user docs are in `README.md`. You may
 
 - **No starship, zoxide, atuin** — the prompt is the OMZ theme, `z` is the OMZ plugin, history is fzf Ctrl-R
 - **No TPM** — tmux is fully native; status bar uses `~/.local/bin/` scripts
-- **No shell setup scripts** — setup logic lives in `installer/` (TypeScript); `bootstrap.sh` is the only shell entry point. One exception: `server/backup.sh`, which a root service runs from a root-owned copy installed by the Backups step
+- **No shell setup scripts** — setup logic lives in `installer/` (TypeScript); `bootstrap.sh` is the only shell entry point. Exceptions: `server/backup.sh` and `server/offsite.sh`, which root services run from root-owned copies installed by the Backups step
 - **No hardcoded `/Users/mahi`** anywhere
 - **No private data in the repo** (it is public): emails, names, work hosts/repos/URLs, LAN IPs, notes vault names, private repo names. They go in the private repo `<login>/setthemacup-private`, cloned to `~/.config/setthemacup` (`private.env`, `vpn-gateways`, `local.zsh` → `~/.config/zsh/local.zsh`, `work-mcp.json`). Template: `private.env.example`. The daily sync commits and pushes it
 - **No `prefix2 none`** in tmux — invalid key, silently errors

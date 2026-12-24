@@ -22,6 +22,7 @@
     {"name":"docker","category":"Dev","desc":"Container engine"},
     {"name":"docker-compose","category":"Dev","desc":"`docker compose`"},
     {"name":"tailscale","category":"Network","desc":"Tailscale VPN"},
+    {"name":"restic","category":"Backup","desc":"Off-site backups, used when `server.resticRepo` is set"},
     {"name":"smartmontools","category":"Monitoring","desc":"Disk health checks (`smartd`)"}
   ],
   "aur": [

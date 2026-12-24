@@ -121,6 +121,10 @@ services:
       - ${music}:/music
       - ${new}:/new
       - ${downloads}:/downloads
+      - ${data:?re-run setup --only stack}:/data
+    tmpfs:
+      - /data/Backup:ro
+      - /data/Share:ro
     ports:
       - "9091:9091"
       - "51413:51413"
@@ -225,6 +229,10 @@ services:
       - ${movies}:/movies
       - ${new}:/new
       - ${downloads}:/downloads
+      - ${data:?re-run setup --only stack}:/data
+    tmpfs:
+      - /data/Backup:ro
+      - /data/Share:ro
     ports:
       - "7878:7878"
     networks:
@@ -264,6 +272,10 @@ services:
       - ${series}:/tv
       - ${new}:/new
       - ${downloads}:/downloads
+      - ${data:?re-run setup --only stack}:/data
+    tmpfs:
+      - /data/Backup:ro
+      - /data/Share:ro
     ports:
       - "8989:8989"
     networks:
@@ -303,6 +315,10 @@ services:
       - ${movies}:/movies
       - ${series}:/tv
       - ${new}:/new
+      - ${data:?re-run setup --only stack}:/data
+    tmpfs:
+      - /data/Backup:ro
+      - /data/Share:ro
     ports:
       - "6767:6767"
     networks:

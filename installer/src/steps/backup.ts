@@ -1,13 +1,24 @@
-import { isAbsolute, join } from 'node:path';
-import { readText } from '../lib/fs.ts';
-import { serverPaths } from '../lib/server-env.ts';
+import { dirname, isAbsolute, join } from 'node:path';
+import { chmodSync } from 'node:fs';
+import { exists, readText } from '../lib/fs.ts';
+import { RESTIC_CREDENTIALS, SERVER_SECRETS, resticEnv, serverPaths } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
+import { PRIVATE_DIR } from './private.ts';
 import { rootFile } from './stack.ts';
 
 /** Root runs only root-owned files: the repo is user-writable and pulls itself */
 const SCRIPT = '/usr/local/lib/setthemacup/backup.sh';
 const NAME = 'setthemacup-backup';
 const UNITS = '/etc/systemd/system';
+const OFFSITE = 'setthemacup-offsite';
+const OFFSITE_SCRIPT = '/usr/local/lib/setthemacup/offsite.sh';
+/** Holds the repository address and password: 0600, sourced by the script, so neither shows in `ps`, a unit or a log */
+const OFFSITE_ENV = '/etc/setthemacup/restic.env';
+/** The monitor step's script; without it a failure is only in the journal */
+const NOTIFY = '/usr/local/lib/setthemacup/notify.sh';
+const OFFSITE_NOTIFY = `${UNITS}/setthemacup-notify-offsite.service`;
+/** Every file an off-site upload can leave behind */
+const OFFSITE_FILES = [OFFSITE_SCRIPT, OFFSITE_ENV, OFFSITE_NOTIFY, `${UNITS}/${OFFSITE}.service`, `${UNITS}/${NAME}.service.d/60-offsite.conf`];
 
 /** A quoted unit file word, taken literally by systemd (`%` specifiers, `$` variables in ExecStart) */
 const word = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`;
@@ -46,10 +57,100 @@ WantedBy=timers.target
   };
 }
 
-function script(ctx: Ctx): string {
-  const content = readText(join(ctx.repo, 'server/backup.sh'));
-  if (!content) throw new Error('server/backup.sh is missing from the repo');
+/** The upload service, started by a successful backup, so it can neither delay the containers nor touch the archives */
+export function offsiteUnits({ config, home }: Pick<Ctx, 'config' | 'home'>): Record<string, string> {
+  const { resticPaths, ntfyUrl } = config.server;
+  const extra = resticPaths
+    .split(',')
+    .map((p) => p.trim().replace(/^~(?=\/|$)/, home))
+    .filter(Boolean);
+  const paths = [serverPaths(config).backup_dir, ...extra];
+  const bad = paths.find((p) => !isAbsolute(p) || p.includes('\n'));
+  if (bad !== undefined) throw new Error(`server.resticPaths and the backup folder must be absolute or ~/ paths: ${bad}`);
+  const units: Record<string, string> = {
+    [`${UNITS}/${OFFSITE}.service`]: `[Unit]
+Description=setthemacup: upload the backups off-site
+Wants=network-online.target
+After=network-online.target
+${ntfyUrl ? 'OnFailure=setthemacup-notify-offsite.service\n' : ''}
+[Service]
+Type=oneshot
+CacheDirectory=setthemacup-restic
+Environment=RESTIC_CACHE_DIR=/var/cache/setthemacup-restic
+ExecStart=${OFFSITE_SCRIPT} upload ${paths.map(arg).join(' ')}
+`,
+    [`${UNITS}/${NAME}.service.d/60-offsite.conf`]: `# Written by setthemacup\n[Unit]\nOnSuccess=${OFFSITE}.service\n`,
+  };
+  if (ntfyUrl) {
+    units[OFFSITE_NOTIFY] = `[Unit]
+Description=setthemacup: report a failed off-site backup
+
+[Service]
+Type=oneshot
+ExecStart=${NOTIFY} "The off-site backup failed: journalctl -u ${OFFSITE}"
+`;
+  }
+  return units;
+}
+
+function script(ctx: Ctx, name = 'backup.sh'): string {
+  const content = readText(join(ctx.repo, 'server', name));
+  if (!content) throw new Error(`server/${name} is missing from the repo`);
   return content;
+}
+
+/** The password may exist only on this machine until the private repo is pushed */
+async function warnUnpushed(ctx: Ctx): Promise<void> {
+  const changed = await ctx.sh.capture('git', ['status', '--porcelain', '--', SERVER_SECRETS, RESTIC_CREDENTIALS], { cwd: PRIVATE_DIR });
+  const ahead = await ctx.sh.capture('git', ['rev-list', '--count', '@{u}..HEAD'], { cwd: PRIVATE_DIR });
+  if ((changed.ok && changed.stdout.trim()) || (ahead.ok && ahead.stdout.trim() !== '0')) {
+    ctx.warn(`Commit and push ${PRIVATE_DIR}: without the restic password the off-site backup cannot be restored.`);
+  }
+}
+
+async function installOffsite(ctx: Ctx): Promise<string> {
+  const units = offsiteUnits(ctx);
+  let env = resticEnv(ctx.config);
+  if (env === undefined) {
+    const problem = `server.resticRepo is set but there is no RESTIC_PASSWORD in ${SERVER_SECRETS}; choose one, keep a copy of it (it is the only way to restore), and add it there`;
+    if (!ctx.dryRun) throw new Error(problem);
+    ctx.warn(`A real run would stop here: ${problem}`);
+    env = '';
+  }
+  if (!ctx.dryRun) {
+    // git does not keep 0600 across a clone
+    for (const path of [SERVER_SECRETS, RESTIC_CREDENTIALS].filter(exists)) chmodSync(path, 0o600);
+    await warnUnpushed(ctx);
+  }
+  await rootFile(ctx, OFFSITE_SCRIPT, script(ctx, 'offsite.sh'), '755');
+  await ctx.sh.run('sudo', ['-A', 'mkdir', '-p', dirname(OFFSITE_ENV)]);
+  // Always written: the user cannot read it back to compare. 0600 before the secrets go in
+  await ctx.sh.run('sudo', ['-A', 'install', '-m', '600', '/dev/null', OFFSITE_ENV]);
+  await ctx.sh.run('sudo', ['-A', 'dd', `of=${OFFSITE_ENV}`, 'status=none'], { input: env });
+  // Before the units: nothing is scheduled against a repository that does not open
+  await ctx.sh.run('sudo', ['-A', OFFSITE_SCRIPT, 'init']);
+  if (!units[OFFSITE_NOTIFY] && exists(OFFSITE_NOTIFY)) await ctx.sh.run('sudo', ['-A', 'rm', '-f', OFFSITE_NOTIFY]);
+  for (const [path, content] of Object.entries(units)) await rootFile(ctx, path, content);
+  await ctx.sh.run('sudo', ['-A', 'systemctl', 'daemon-reload']);
+  return 'uploaded after each backup';
+}
+
+async function removeOffsite(ctx: Ctx): Promise<string> {
+  await ctx.sh.run('sudo', ['-A', 'rm', '-f', ...OFFSITE_FILES.filter(exists)]);
+  await ctx.sh.run('sudo', ['-A', 'systemctl', 'daemon-reload']);
+  return 'removed';
+}
+
+/** Whether the installed off-site files differ from what the settings ask for */
+function offsiteStale(ctx: Ctx): boolean {
+  if (!ctx.config.server.resticRepo) return OFFSITE_FILES.some(exists);
+  const units = offsiteUnits(ctx);
+  return (
+    !exists(OFFSITE_ENV) ||
+    readText(OFFSITE_SCRIPT) !== script(ctx, 'offsite.sh') ||
+    Object.entries(units).some(([path, content]) => readText(path) !== content) ||
+    (!units[OFFSITE_NOTIFY] && exists(OFFSITE_NOTIFY))
+  );
 }
 
 async function install(ctx: Ctx): Promise<string> {
@@ -66,12 +167,14 @@ export const backup: Step = {
   id: 'backup',
   platforms: ['linux'],
   title: 'Backups',
-  summary: 'Daily backup of the server config folder, keeping 7',
+  summary: 'Daily backup of the server config folder, keeping 7, optionally uploaded off-site',
   details: [
     'Installs a root-owned copy of `server/backup.sh` and a systemd service and timer (daily, 03:30); re-run setup to update them',
     'Stops the running containers of the stack, archives `server.configDir`, starts them again',
     'Leaves out caches, logs, posters, trickplay images and Ollama models',
     'Writes `configs_<date>.tar.gz` (0600) to the backup folder, which becomes root-only; the newest 7 are kept',
+    'With `server.resticRepo` set: after each successful backup, restic uploads the backup folder and `server.resticPaths`, keeping 7 daily and 4 weekly snapshots; the password is `RESTIC_PASSWORD` in `server-secrets.env`, chosen by you',
+    'With it empty: nothing off-site is installed, and an earlier upload is removed (the repository is left alone)',
   ],
 
   async check(ctx) {
@@ -79,10 +182,13 @@ export const backup: Step = {
     const stale = readText(SCRIPT) !== script(ctx) || Object.entries(backupUnits(ctx)).some(([name, content]) => readText(`${UNITS}/${name}`) !== content);
     if (stale) return { state: 'partial', detail: 'out of date' };
     if (!(await ctx.sh.ok('systemctl', ['is-enabled', `${NAME}.timer`]))) return { state: 'partial', detail: 'timer off' };
-    return { state: 'done', detail: 'daily' };
+    if (offsiteStale(ctx)) return { state: 'partial', detail: 'off-site out of date' };
+    return { state: 'done', detail: ctx.config.server.resticRepo ? 'daily, off-site' : 'daily' };
   },
 
   async run(ctx) {
     await ctx.task('Backup script and timer', () => install(ctx));
+    if (ctx.config.server.resticRepo) await ctx.task('Off-site upload', () => installOffsite(ctx));
+    else if (OFFSITE_FILES.some(exists)) await ctx.task('Remove the off-site upload', () => removeOffsite(ctx));
   },
 };

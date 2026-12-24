@@ -14,7 +14,7 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
-  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages. */
+  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated. */
   server: {
     dataDir: string;
     dataDisk: string;
@@ -25,6 +25,8 @@ export type Config = {
     profiles: string;
     sharerRepo: string;
     ntfyUrl: string;
+    resticRepo: string;
+    resticPaths: string;
   };
 };
 
@@ -50,6 +52,8 @@ const DEFAULTS: Config = {
     profiles: 'media,arr,books,ai,infra,files,sharer',
     sharerRepo: '',
     ntfyUrl: '',
+    resticRepo: '',
+    resticPaths: '',
   },
 };
 
