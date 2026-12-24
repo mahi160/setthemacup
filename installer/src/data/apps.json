@@ -57,7 +57,6 @@
     {"name":"font-cascadia-code-nf","category":"Fonts","desc":"Cascadia Code Nerd Font"},
     {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"},
     {"name":"android-platform-tools","category":"Inbox","desc":"Android SDK component"},
-    {"name":"android-commandlinetools","category":"Inbox","desc":"Command-line tools for building and debugging Android apps"},
     {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
     {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
     {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"},
