@@ -9,8 +9,11 @@ import type { Agent } from './launchd.ts';
 const MINUTES = 15;
 const TIMER = 'setthemacup-pull.timer';
 
-/** fnm's default alias survives Node upgrades; launchd and systemd have no shell PATH */
-const command = (ctx: Ctx) => [join(ctx.home, '.local/share/fnm/aliases/default/bin/node'), join(ctx.repo, 'installer/src/pull.ts')];
+/** launchd and systemd have no shell PATH. fnm's default alias survives Node upgrades; without fnm, use this Node */
+function command(ctx: Ctx): string[] {
+  const fnm = join(ctx.home, '.local/share/fnm/aliases/default/bin/node');
+  return [existsSync(fnm) ? fnm : process.execPath, join(ctx.repo, 'installer/src/pull.ts')];
+}
 
 export const agent = (ctx: Ctx): Agent => ({
   name: 'pull',
