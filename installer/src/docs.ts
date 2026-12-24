@@ -15,8 +15,9 @@ import { HELP } from './plan.ts';
 import { steps as allSteps } from './steps/index.ts';
 
 const REPO = resolve(import.meta.dirname, '../..');
-const steps = allSteps.filter((s) => !s.platforms || s.platforms.includes('darwin'));
-const WORDS: Record<number, string> = { 9: 'Nine', 10: 'Ten', 11: 'Eleven', 12: 'Twelve', 13: 'Thirteen' };
+const on = (platform: NodeJS.Platform) => allSteps.filter((s) => !s.platforms || s.platforms.includes(platform));
+const macSteps = on('darwin');
+const PLATFORMS: [NodeJS.Platform, string][] = [['darwin', 'macOS'], ['linux', 'Arch']];
 const ONE_LINER = 'curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash';
 const GITHUB = 'https://github.com/mahi160/setthemacup';
 
@@ -43,7 +44,7 @@ const DOTFILES: [string, string, string][] = [
 
 // ── Hero: the installer as you see it ──────────────────────────────────────
 function terminal(): string {
-  const optional = steps.filter((s) => !s.required);
+  const optional = macSteps.filter((s) => !s.required);
   const width = Math.max(...optional.map((s) => s.title.length));
   const rows = optional
     .map((s) => `<span class="t-bar">│</span>  <span class="t-on">◼</span> ${esc(s.title.padEnd(width))}  <span class="t-dim">${esc(clip(s.summary.split(' (')[0]!, 40))}</span>`)
@@ -62,13 +63,13 @@ ${rows}
 
 // ── The run ────────────────────────────────────────────────────────────────
 function stepsSection(): string {
-  const items = steps
+  const items = allSteps
     .map(
       (s, i) => `
       <li class="step" id="step-${s.id}">
         <div class="step-n" aria-hidden="true">${String(i + 1).padStart(2, '0')}</div>
         <div class="step-body">
-          <h3>${esc(s.title)} <code class="step-id">--only ${s.id}</code>${s.required ? ' <span class="tag">always runs</span>' : ''}</h3>
+          <h3>${esc(s.title)} <code class="step-id">--only ${s.id}</code>${PLATFORMS.filter(([p]) => !s.platforms || s.platforms.includes(p)).map(([, name]) => ` <span class="tag tag-soft">${name}</span>`).join('')}${s.required ? ' <span class="tag">always runs</span>' : ''}</h3>
           <p class="step-sum">${md(s.summary)}</p>
           <ul>${s.details.map((d) => `<li>${md(d)}</li>`).join('')}</ul>
           ${s.requires?.length ? `<p class="needs">Pulls in <span>${s.requires.map((r) => `<code>${r}</code>`).join(' ')}</span></p>` : ''}
@@ -77,8 +78,8 @@ function stepsSection(): string {
     )
     .join('');
   return `<section id="run" aria-labelledby="run-h">
-    <header class="sec-head"><p class="eyebrow">The run</p><h2 id="run-h">${WORDS[steps.length] ?? steps.length} steps, in this order</h2>
-    <p class="lede">You answer everything in the first few minutes: your Mac password, the checklist, a GitHub login in Brave and SSH passphrases. Then it runs on its own. Homebrew always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
+    <header class="sec-head"><p class="eyebrow">The run</p><h2 id="run-h">The steps, in run order</h2>
+    <p class="lede">${macSteps.length} run on macOS, ${on('linux').length} on an Arch server; the tags say which. You answer everything in the first few minutes: your password, the checklist, a GitHub login (in Brave on a Mac, with a code on a server, which also asks for a Tailscale login) and SSH passphrases. Then it runs on its own. Homebrew (macOS) or System packages (Arch) always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
     <ol class="steps">${items}</ol></section>`;
 }
 
@@ -104,7 +105,7 @@ function packagesSection(): string {
     .join('');
   return `<section id="packages" aria-labelledby="pkg-h">
     <header class="sec-head"><p class="eyebrow">What gets installed</p><h2 id="pkg-h">Packages</h2>
-    <p class="lede">The lists live in <code>installer/src/data/*.json</code>. Each kind installs in one batched <code>brew install</code>; third-party taps are added first.</p></header>
+    <p class="lede">The lists live in <code>installer/src/data/*.json</code>. On macOS each kind installs in one batched <code>brew install</code>; third-party taps are added first. The Arch server's pacman and AUR packages are listed under <a href="#step-system">System packages</a>.</p></header>
     ${packageGroup('formula', 'CLI tools', 'Homebrew formulae')}
     ${packageGroup('cask', 'Apps', 'Homebrew casks, including fonts')}
     <div class="pkg pkg-pair">
@@ -176,7 +177,7 @@ function dotfilesSection(): string {
 function privateSection(): string {
   return `<section id="private" aria-labelledby="priv-h">
     <header class="sec-head"><p class="eyebrow">Kept out of the repo</p><h2 id="priv-h">Private values</h2>
-    <p class="lede">This repo is public. Git identity, work folder, notes vaults, SMB shares, VPN gateways and machine-only aliases live in a separate <strong>private</strong> GitHub repo, <code>&lt;you&gt;/setthemacup-private</code>, cloned to <code>~/.config/setthemacup</code>. On a new Mac the Private settings step logs in with <code>gh</code> and clones it, so there's nothing to type. The very first time, it asks each value below once and creates that repo for you. The daily sync pushes any edits.</p></header>
+    <p class="lede">This repo is public. Git identity, work folder, notes vaults, SMB shares, VPN gateways and machine-only aliases live in a separate <strong>private</strong> GitHub repo, <code>&lt;you&gt;/setthemacup-private</code>, cloned to <code>~/.config/setthemacup</code>. On a new machine the Private settings step logs in with <code>gh</code> and clones it, so there's nothing to type. The very first time, it asks each value below once and creates that repo for you. On macOS the daily sync pushes any edits; on a server, commit and push them yourself. A server's own values (data disk, folders, profiles) go in <code>config.json</code> there: see the <a href="${GITHUB}#arch-home-server">README</a>.</p></header>
     <div class="table-wrap"><table class="vars"><tbody>${FIELDS.map((f) => `<tr><th scope="row"><code>${f.key}</code></th><td>${esc(f.message)}${f.required ? ' <span class="tag tag-soft">required</span>' : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
@@ -408,6 +409,7 @@ const html = `<!doctype html>
     <h1>A fresh Mac, <em>set up</em> in one command.</h1>
     <p class="pitch">My whole dev environment: tools, apps, dotfiles, keys and ${defaults.length} macOS settings. You pick what runs from a checklist, and every change it makes is listed below.</p>
     <div class="oneliner"><code id="cmd">${esc(ONE_LINER)}</code><button type="button" class="copy" id="copy" data-cmd="${esc(ONE_LINER)}">Copy</button></div>
+    <p class="note">The same command on a minimal Arch install sets up a <a href="${GITHUB}#arch-home-server">home server</a>.</p>
     <p class="hero-links"><a href="#run">See every step</a><a href="#macos">Browse the settings</a><a href="${GITHUB}">Source on GitHub</a></p>
   </div>
   ${terminal()}

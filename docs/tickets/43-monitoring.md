@@ -1,6 +1,6 @@
 # Monitoring
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** S
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -12,5 +12,5 @@
 3. New optional config `server.ntfyUrl` (private). When set, `OnFailure=` on the backup unit and smartd send a message there.
 
 ## Done when
-- [ ] Empty `ntfyUrl` installs no notifier.
-- [ ] `test:arch` dry run shows the commands.
+- [x] Empty `ntfyUrl` installs no notifier.
+- [x] `test:arch` dry run shows the commands.

@@ -7,6 +7,7 @@ import { loadConfig } from './lib/config.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { backupUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
+import { monitor } from './steps/monitor.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
 import { cloneUrl, containerNames, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
@@ -269,4 +270,24 @@ test('backup: the service runs the root-owned copy with literal arguments', () =
   const { ctx } = fake(undefined, { configDir: '/srv/a b/$x%y', dataDir: '/mnt/data' });
   const service = backupUnits(ctx)['setthemacup-backup.service']!;
   assert.ok(service.includes('ExecStart=/usr/local/lib/setthemacup/backup.sh "/srv/a b/$$x%%y" "/mnt/data/Backup/homelab" "/mnt/data" ""\n'));
+});
+
+test('monitor: the ntfy address only reaches curl through stdin; without it there is no notifier', async () => {
+  const url = 'https://ntfy.example.invalid/topic';
+  const off = fake();
+  await monitor.run(off.ctx);
+  assert.ok(off.ran.some((c) => c.includes('enable smartd')));
+  assert.ok(!off.ran.some((c) => /notify|ntfy|btrfs/.test(c)));
+
+  const on = fake((c) => (c.startsWith('findmnt') ? { stdout: 'btrfs\n' } : {}), { ntfyUrl: url });
+  await monitor.run(on.ctx);
+  assert.deepEqual(on.failed, []);
+  assert.ok(on.ran.includes('sudo -A dd of=/etc/setthemacup/ntfy.curl status=none'));
+  assert.ok(on.ran.includes('sudo -A systemctl enable --now btrfs-scrub@-.timer'));
+  assert.ok(!on.ran.join().includes(url));
+
+  const bad = fake(undefined, { ntfyUrl: 'not a url' });
+  await monitor.run(bad.ctx);
+  assert.match(bad.failed.join(), /server\.ntfyUrl must be/);
+  assert.ok(!bad.failed.join().includes('not a url'));
 });

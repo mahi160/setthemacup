@@ -54,10 +54,10 @@ Server
 - [x] [40 — Stack step](40-stack-step.md) · L
 - [x] [41 — Backups](41-backups.md) · M
 - [x] [42 — Restore](42-restore.md) · M
-- [ ] [43 — Monitoring](43-monitoring.md) · S
+- [x] [43 — Monitoring](43-monitoring.md) · S
 
 Finish
-- [ ] [44 — Docs](44-docs.md) · S
+- [x] [44 — Docs](44-docs.md) · S
 - [ ] [45 — Rehearse on a blank VM](45-vm-rehearsal.md) · human
 - [ ] [46 — Move the current server over](46-migrate-current-server.md) · human + L
 - [ ] [47 — One /data mount for the arr apps](47-hardlinks.md) · M

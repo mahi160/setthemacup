@@ -8,6 +8,8 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 
 **Everything it installs and changes: [mahi160.github.io/setthemacup](https://mahi160.github.io/setthemacup/)**
 
+The same command on a minimal Arch install sets up a [home server](#arch-home-server). The next section is about the Mac.
+
 ---
 
 ## How it works
@@ -22,8 +24,8 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 |---|---|
 | Homebrew | Always runs |
 | CLI tools | git, gh, neovim, tmux, fzf, lazygit, delta, ripgrep, fd, … plus pnpm globals (pi) |
-| Dotfiles + theme | oh-my-zsh, then zsh, git, ghostty, tmux, nvim, lazygit, fastfetch and pi configs via GNU stow |
 | Private settings | Restores your private values from your private GitHub repo (or asks once) |
+| Dotfiles + theme | oh-my-zsh, then zsh, git, ghostty, tmux, nvim, lazygit, fastfetch and pi configs via GNU stow |
 | Git + SSH | Identity (personal + work via `includeIf`), SSH keys with Keychain passphrase, optional upload to GitHub |
 | Neovim | LazyVim plugins |
 | AI skills | Agent skills for pi |
@@ -47,7 +49,7 @@ setup --yes            # everything, no prompts
 setup --sync           # update the lists from what you installed/removed by hand
 ```
 
-A daily job runs `setup --sync`: install something by hand (`brew install`, `pnpm add -g`, `npx skills add`) and it lands in the lists under **Inbox**; uninstall something and it drops out. You get a notification and commit when ready.
+On macOS a daily job runs `setup --sync`: install something by hand (`brew install`, `pnpm add -g`, `npx skills add`) and it lands in the lists under **Inbox**; uninstall something and it drops out. You get a notification and commit when ready.
 
 ## Private values
 
@@ -55,9 +57,133 @@ This repo is public. Everything personal (git identity, work folder, notes vault
 
 - **New Mac:** run the one-liner. After CLI tools, the *Private settings* step logs in with `gh` and clones that repo. Nothing to type.
 - **Very first time:** there's no such repo yet, so it asks each value once ([what it asks](private.env.example)) and creates the private repo from your answers.
-- **Changes:** edit files in `~/.config/setthemacup`; the daily sync commits and pushes them.
+- **Changes:** edit files in `~/.config/setthemacup`. On a Mac the daily sync commits and pushes them; on a server, do it yourself.
 
 The flowd database is backed up daily to a private release on your journal repo and restored from there on a new Mac.
+
+## Staying up to date
+
+Every 15 minutes each machine fast-forwards its checkout (`~/.setup`) to GitHub `main` (`installer/src/pull.ts`: a LaunchAgent on macOS, installed by Extras; a systemd user timer on Arch, installed by Dotfiles). It only fast-forwards: it never commits, pushes or merges, and pauses on any other branch. Whatever needs you is printed by the next shell. It does not re-run `setup`, so run that to apply changes to packages, containers or system files.
+
+**Whoever can push to this repo can run code on your machines.** Pulled files are live: the shell reads them and the timer itself runs `pull.ts` from the checkout. On the server your user is in the `docker` group, so that is as good as root. Protect the GitHub account, and if this isn't your repo, fork it and change the clone URL in `bootstrap.sh` and the one-liner.
+
+## Arch home server
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash
+```
+
+It sets up the shell, Git, Neovim and pi as on the Mac, then a data disk, Tailscale and SSH, a Docker stack ([`server/compose.yml`](server/compose.yml)), daily backups and monitoring.
+
+### Before you start
+
+- A minimal Arch install with networking.
+- A normal user (not root) who can `sudo`.
+- A GitHub account that already has the public SSH key of the computer you connect from. Setup copies the keys from `github.com/<git.name>.keys`; without one from another machine, password login stays on.
+- A Tailscale account. For the `sharer` profile, Serve (HTTPS certificates) must be enabled on the tailnet.
+- A data disk, optional, **already formatted**. Setup only mounts it: it never formats, partitions or deletes.
+- A fixed LAN address (a DHCP reservation). It is written into the stack's env file; if it changes, run `setup --only stack`.
+
+### Private values
+
+Put a `config.json` in the root of `<you>/setthemacup-private` **before the first run**. It is merged over the repo's [`config.json`](config.json); unknown keys stop the run. Placeholders only here:
+
+```json
+{
+  "git": { "name": "your-github-username", "email": "you@example.com" },
+  "server": {
+    "dataDir": "/mnt/data",
+    "dataDisk": "00000000-0000-0000-0000-000000000000",
+    "configDir": "~/docker",
+    "backupDir": "",
+    "shareDir": "",
+    "timezone": "Etc/UTC",
+    "profiles": "media,arr,books,ai,infra,files,sharer",
+    "sharerRepo": "your-github-username/your-sharer-repo",
+    "ntfyUrl": "https://ntfy.example.com/your-topic"
+  }
+}
+```
+
+| Key under `server` | Meaning (default) |
+|---|---|
+| `dataDir` | Root of media, downloads, share and backups (`/mnt/data`) |
+| `dataDisk` | Filesystem UUID from `lsblk -f`, mounted on `dataDir`; empty = no disk, folders go on the system disk |
+| `configDir` | All app data, bind mounted (`~/docker`) |
+| `backupDir` | Empty = `<dataDir>/Backup/homelab` |
+| `shareDir` | What sharer serves; empty = `<dataDir>/Share` |
+| `timezone` | For the containers (`UTC`) |
+| `profiles` | Which parts of the stack run: `media`, `arr`, `books`, `ai`, `infra`, `files`, `sharer` (all) |
+| `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out |
+| `ntfyUrl` | Where failed backups and disk warnings are sent; empty = no messages |
+
+`git.name` **must be your GitHub username**: its keys may log in to the server, and the repo's default is the owner's. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
+
+### First run
+
+Run the one-liner as your user. In order:
+
+1. Press Enter, then type your password (not asked if `sudo` needs none), then pick steps.
+2. **System packages** upgrades the system and installs everything. This takes a while.
+3. The questions, which need you:
+   - **GitHub login:** open the URL on any device and enter the code.
+   - **SSH key passphrases**, and whether to upload the new keys.
+   - **Tailscale login:** open the URL it prints.
+   - Whether to **restore** a backup, when one is found or the data disk isn't mounted yet.
+4. The rest runs on its own: dotfiles, data disk, SSH, restore, the stack, backups, monitoring, Neovim, AI skills.
+5. Afterwards, check that a new SSH login with your key works before closing the session, log in again (for `docker` without `sudo`), and finish the first-run pages listed under "What's next": AdGuard's wizard (keep its admin page on port 3000 there) and Portainer's admin user.
+
+`--yes` skips the logins and new keys. Re-run any time with `setup`.
+
+### Ports
+
+| Service | Profile | Port | Reachable from |
+|---|---|---|---|
+| SSH (keys only) | - | 22 | LAN, tailnet |
+| AdGuard DNS | `infra` | 53, 853, 5443 (TCP+UDP), 784/udp, 8853/udp | LAN, tailnet |
+| AdGuard DHCP | `infra` | 67/udp | LAN |
+| AdGuard admin | `infra` | 3000 | LAN, tailnet |
+| AdGuard HTTPS | `infra` | 443 (TCP+UDP) | LAN address only |
+| Portainer (HTTPS) | `infra` | 9443 | LAN, tailnet |
+| Jellyfin | `media` | 8096, 7359/udp | LAN, tailnet |
+| Transmission | `arr` | 9091, 51413 (TCP+UDP) | LAN, tailnet |
+| Prowlarr / FlareSolverr | `arr` | 9696 / 8191 | LAN, tailnet |
+| Radarr / Sonarr / Bazarr | `arr` | 7878 / 8989 / 6767 | LAN, tailnet |
+| Calibre | `books` | 8082, 8181, 8081 | LAN, tailnet |
+| Calibre-Web | `books` | 8083 | LAN, tailnet |
+| Open WebUI | `ai` | 1234 | LAN, tailnet |
+| Ollama | `ai` | 11434 | localhost only |
+| SFTPGo (web) | `files` | 38427 | LAN, tailnet |
+| Sharer | `sharer` | 8080 on localhost, served over HTTPS by `tailscale serve` | tailnet only |
+
+Ports marked "LAN, tailnet" listen on every interface, and Docker's rules bypass a host firewall. Some have no password (Transmission by default, FlareSolverr), so never forward them from your router. Tailscale Funnel is never enabled.
+
+### Backups and restore
+
+Every day at 03:30 the stack's containers are stopped, `configDir` is archived to `configs_<date>.tar.gz` in the backup folder (root only, newest 7 kept), and they are started again. Media, shares, caches, logs and Ollama models are not in it, and by default the archive is on the data disk: copy it elsewhere if you need to survive that disk. Run one now with `sudo systemctl start setthemacup-backup`.
+
+Restore happens by itself in the **Restore** step: when `configDir` is missing or has no files and the backup folder has an archive, it asks, then unpacks the newest usable one.
+
+- **New machine, same data disk:** set `dataDisk` and run the one-liner.
+- **Archive from elsewhere:** mount the disk first with `curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash -s -- --only private,disk`, copy the archive into the backup folder (`sudo cp`), then run `bash ~/.setup/bootstrap.sh`.
+- **Roll back a running server:** `docker compose -p homelab-stack down`, move `configDir` aside (`sudo mv ~/docker ~/docker.old`), then `setup --only restore,stack`.
+
+### Monitoring
+
+`smartd` watches the disks, and `/` is scrubbed monthly when it is btrfs. With `ntfyUrl` set, a failed backup run and SMART warnings are sent there by root-owned files under `/usr/local/lib/setthemacup` and `/etc/setthemacup`; `smartd` then reads `/etc/setthemacup/smartd.conf` instead of `/etc/smartd.conf`. A backup that never starts because the data disk can't be mounted sends nothing. After changing the address, run `setup --only monitor`.
+
+### Moving an existing Docker server over
+
+The plan is in [ticket 46](docs/tickets/46-migrate-current-server.md); it has not been run yet. In short, for the old `homelab-stack`:
+
+1. Take a fresh backup, and copy the named volumes (`docker volume ls`; `portainer_data`, `ollama-webui-data`, and sharer's).
+2. Set the private values above, with `configDir` pointing at the old app data.
+3. To keep sharer logins and links, put its old values in `~/.config/setthemacup/server-secrets.env` (0600) first, as `ADMIN_PASSWORD="..."` and `SESSION_SECRET="..."`.
+4. `setup --dry-run`, and read what it would do.
+5. Stop the old stacks with `docker compose down` (**without** `-v`). Setup refuses to start while another stack owns containers with the same names.
+6. Copy each volume into `configDir/portainer`, `configDir/ollama-webui` or `configDir/sharer`, for example `docker run --rm -v portainer_data:/from:ro -v "$HOME/docker/portainer":/to alpine cp -a /from/. /to/`. Then run `setup`.
+7. Remove the old timers: `systemctl --user disable --now config-backup.timer docker-cleanup.timer`.
+8. Keep the old volumes and folder for two weeks.
 
 ## Layout
 
@@ -67,6 +193,7 @@ installer/            the installer package (package.json, node_modules)
   src/                steps/, lib/, data/ (apps.json, pnpm.json, skills.json, macOS defaults, keybinds)
   swift/              Swift tools compiled on install
 bin/                  helper commands, linked into ~/.local/bin
+server/               compose file, env example and backup script for the Arch server
 dotfiles/             configs, stowed into $HOME
 docs/                 the generated details page, ADRs, tickets
 ```
@@ -74,6 +201,8 @@ docs/                 the generated details page, ADRs, tickets
 Change packages in `installer/src/data/apps.json` (or let the sync do it) and macOS settings in `installer/src/data/defaults.ts`, then `pnpm run docs` (from `installer/`) to refresh the page.
 
 ## Commands it adds
+
+The Arch server gets the same ones except `vpn` and `pokemon-bg`.
 
 | Command | What |
 |---|---|

@@ -21,7 +21,8 @@
     {"name":"onefetch","category":"Terminal","desc":"Repo info (`of`)"},
     {"name":"docker","category":"Dev","desc":"Container engine"},
     {"name":"docker-compose","category":"Dev","desc":"`docker compose`"},
-    {"name":"tailscale","category":"Network","desc":"Tailscale VPN"}
+    {"name":"tailscale","category":"Network","desc":"Tailscale VPN"},
+    {"name":"smartmontools","category":"Monitoring","desc":"Disk health checks (`smartd`)"}
   ],
   "aur": [
     {"name":"herdr-bin","category":"AI","desc":"Supervise multiple coding agents in one terminal"}

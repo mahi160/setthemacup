@@ -1,6 +1,21 @@
 # setthemacup
 
-Full macOS dev-environment setup repo (bootstrap script, dotfiles, agent config). Single context — see `docs/adr/` for decisions.
+Setup repo for a macOS dev environment and an Arch home server (bootstrap script, installer, dotfiles, agent config, server stack). Single context — see `docs/adr/` for decisions.
+
+## Server
+
+**Server**:
+The second platform of the installer: Linux here always means an Arch home server. Steps declare which platforms they run on.
+
+**Stack**:
+The containers in `server/compose.yml`, run as compose project `homelab-stack` and switched on by **profile**.
+
+**Config folder**:
+`server.configDir`: all app data, bind mounted. It is what backups hold and what restore fills.
+_Avoid_: volumes (no named volumes are used)
+
+**Private overlay**:
+`config.json` in the private repo, merged over the public one. Server values that must stay private live there.
 
 ## Language
 

@@ -14,7 +14,7 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
-  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir. */
+  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages. */
   server: {
     dataDir: string;
     dataDisk: string;
@@ -24,6 +24,7 @@ export type Config = {
     timezone: string;
     profiles: string;
     sharerRepo: string;
+    ntfyUrl: string;
   };
 };
 
@@ -48,6 +49,7 @@ const DEFAULTS: Config = {
     timezone: 'UTC',
     profiles: 'media,arr,books,ai,infra,files,sharer',
     sharerRepo: '',
+    ntfyUrl: '',
   },
 };
 

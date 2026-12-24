@@ -1,6 +1,6 @@
 # Docs
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** S
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -13,4 +13,4 @@
 4. Make `docs.ts` show each step's platform, then `pnpm run docs`.
 
 ## Done when
-- [ ] Every command in the docs exists. No private values.
+- [x] Every command in the docs exists. No private values.

@@ -8,7 +8,7 @@ if [[ -f /.dockerenv ]]; then
   echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test' >~/.ssh/authorized_keys
   # A placeholder repo, so the dry run reaches the sharer clone
   mkdir -p ~/.config/setthemacup
-  echo '{"server":{"sharerRepo":"example/sharer"}}' >~/.config/setthemacup/config.json
+  echo '{"server":{"sharerRepo":"example/sharer","ntfyUrl":"https://ntfy.example.invalid/topic-placeholder"}}' >~/.config/setthemacup/config.json
 fi
 
 out="$(timeout 120 node src/index.ts --dry-run --yes </dev/null)"
@@ -24,7 +24,8 @@ fi
 for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale up' 'of=/etc/ssh/sshd_config.d/50-keys-only.conf' 'sshd -t' 'systemctl reload sshd' 'tailscale serve --bg 8080' \
   'systemctl enable --now docker' 'usermod -aG docker' 'clone --progress https://github.com/example/sharer.git' 'sysctl -q -p' \
   'sudo -A docker compose -p homelab-stack --env-file ' 'up -d --build' 'systemctl enable --now setthemacup-docker-prune.timer' \
-  'of=/usr/local/lib/setthemacup/backup.sh' 'systemctl enable --now setthemacup-backup.timer'; do
+  'of=/usr/local/lib/setthemacup/backup.sh' 'systemctl enable --now setthemacup-backup.timer' \
+  'of=/usr/local/lib/setthemacup/notify.sh' 'install -m 600 /dev/null /etc/setthemacup/ntfy.curl' 'of=/etc/systemd/system/setthemacup-backup.service.d/50-notify.conf' 'systemctl enable smartd'; do
   if ! grep -qF -- "$want" ../logs/*.log; then
     echo "dry run: missing command: $want" >&2
     exit 1
@@ -32,6 +33,10 @@ for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale
 done
 if grep -E 'ADMIN_PASSWORD=|SESSION_SECRET=' <<<"$out" ../logs/*.log; then
   echo 'dry run: printed a secret' >&2
+  exit 1
+fi
+if grep -F 'ntfy.example.invalid' <<<"$out" ../logs/*.log; then
+  echo 'dry run: printed the ntfy address' >&2
   exit 1
 fi
 if [[ -f /.dockerenv && (-e ~/.local/state/setthemacup/server.env || -e ~/.config/setthemacup/server-secrets.env || -e ~/.local/share/setthemacup/sharer) ]]; then
