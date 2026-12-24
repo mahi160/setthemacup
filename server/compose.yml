@@ -1,0 +1,577 @@
+# ============================================
+# HOMELAB DOCKER COMPOSE STACK
+# ============================================
+# Single source of truth for the whole homelab. Bring everything up with:
+#   ./setup.sh
+# or manually:
+#   docker compose up -d
+#
+# Requires .env in the same directory (see .env.example / .env).
+# ============================================
+
+services:
+  # ============================================
+  # MANAGEMENT
+  # ============================================
+
+  portainer:
+    image: portainer/portainer-ce:sts
+    container_name: portainer
+    profiles: [infra]
+    restart: always
+    ports:
+      - "9443:9443"
+    volumes:
+      - ${config}/portainer:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ============================================
+  # INFRASTRUCTURE
+  # ============================================
+
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    profiles: [infra]
+    restart: unless-stopped
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "67:67/udp"
+      - "3000:3000/tcp"
+      - "${server_ip}:443:443/tcp"
+      - "${server_ip}:443:443/udp"
+      - "853:853/tcp"
+      - "784:784/udp"
+      - "853:853/udp"
+      - "8853:8853/udp"
+      - "5443:5443/tcp"
+      - "5443:5443/udp"
+    volumes:
+      - ${config}/adguard/work:/opt/adguardhome/work
+      - ${config}/adguard/conf:/opt/adguardhome/conf
+    networks:
+      - infrastructure
+      - frontend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    labels:
+      - "homeserver.category=infrastructure"
+      - "homeserver.description=Network-wide ad blocking and DNS server. Admin UI on :3000."
+      - "homeserver.docs=https://github.com/AdguardTeam/AdGuardHome"
+    # NOTE (first run only): AdGuard needs its setup wizard completed once
+    # via http://<server_ip>:3000 to create the admin user, unless you
+    # restored ${config}/adguard/conf from a backup that already has one.
+
+  watchtower:
+    image: ghcr.io/nicholas-fedor/watchtower:latest
+    container_name: watchtower
+    profiles: [infra]
+    restart: unless-stopped
+    environment:
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_SCHEDULE=0 0 4 * * *
+      - TZ=${tz}
+      - WATCHTOWER_LABEL_ENABLE=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - infrastructure
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - "homeserver.category=infrastructure"
+      - "homeserver.description=Auto-updater. Opt-in only: add com.centurylinklabs.watchtower.enable=true to a service to include it."
+
+  # ============================================
+  # DOWNLOAD CLIENT
+  # ============================================
+
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    container_name: transmission
+    profiles: [arr]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+    volumes:
+      - ${config}/Transmission/config:/config
+      - ${movies}:/movies
+      - ${series}:/series
+      - ${books}:/books
+      - ${music}:/music
+      - ${new}:/new
+      - ${downloads}:/downloads
+    ports:
+      - "9091:9091"
+      - "51413:51413"
+      - "51413:51413/udp"
+    networks:
+      - frontend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9091 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "homeserver.category=download"
+      - "homeserver.description=BitTorrent client. RPC auth intentionally off (trusted LAN/Tailscale only). Seed limits: ratio 1.0 / idle 45min, set via transmission-remote (not persisted in settings.json by default)."
+
+  # ============================================
+  # INDEXERS & AUTOMATION (ARR STACK)
+  # ============================================
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    profiles: [arr]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+    volumes:
+      - ${config}/prowlarr/config:/config
+    ports:
+      - "9696:9696"
+    networks:
+      - arr-network
+      - frontend
+    depends_on:
+      flaresolverr:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9696 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "homeserver.category=indexer"
+      - "homeserver.description=Indexer manager for Arr stack"
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    profiles: [arr]
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      - LOG_LEVEL=info
+      - LOG_HTML=false
+      - CAPTCHA_SOLVER=none
+      - TZ=${tz}
+    ports:
+      - "8191:8191"
+    networks:
+      - arr-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8191 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "homeserver.category=automation"
+      - "homeserver.description=Cloudflare solver for Prowlarr"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    profiles: [arr]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+    volumes:
+      - ${config}/radarr/config:/config
+      - ${movies}:/movies
+      - ${new}:/new
+      - ${downloads}:/downloads
+    ports:
+      - "7878:7878"
+    networks:
+      - arr-network
+      - frontend
+    depends_on:
+      transmission:
+        condition: service_healthy
+      prowlarr:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:7878 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "homeserver.category=automation"
+      - "homeserver.description=Movie collection manager. Quality profile HD-1080p: HEVC preferred (+1000), x264 penalized (-300), size capped 75MB/min max / 50MB/min preferred."
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    profiles: [arr]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+    volumes:
+      - ${config}/sonarr/config:/config
+      - ${series}:/tv
+      - ${new}:/new
+      - ${downloads}:/downloads
+    ports:
+      - "8989:8989"
+    networks:
+      - arr-network
+      - frontend
+    depends_on:
+      transmission:
+        condition: service_healthy
+      prowlarr:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8989 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "homeserver.category=automation"
+      - "homeserver.description=TV manager. HEVC-only enforced (minFormatScore 1000), size capped 80MB/min max / 45MB/min preferred."
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    profiles: [arr]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+    volumes:
+      - ${config}/bazarr/config:/config
+      - ${movies}:/movies
+      - ${series}:/tv
+      - ${new}:/new
+    ports:
+      - "6767:6767"
+    networks:
+      - arr-network
+      - frontend
+    depends_on:
+      radarr:
+        condition: service_healthy
+      sonarr:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:6767 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "homeserver.category=automation"
+      - "homeserver.description=Subtitle downloader for movies and TV shows"
+
+  # ============================================
+  # MEDIA SERVERS
+  # ============================================
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    profiles: [media]
+    restart: unless-stopped
+    user: "${puid}:${pgid}"
+    ports:
+      - "8096:8096/tcp"
+      - "7359:7359/udp"
+    volumes:
+      - ${config}/jellyfin/config:/config
+      - ${config}/jellyfin/cache:/cache
+      - type: bind
+        source: ${movies}
+        target: /media/movies
+      - type: bind
+        source: ${series}
+        target: /media/series
+      - type: bind
+        source: ${new}
+        target: /media/new
+      - type: bind
+        source: ${config}/jellyfin/fonts
+        target: /usr/local/share/fonts/custom
+        read_only: true
+    networks:
+      - frontend
+    group_add:
+      - "${gpu_render_group}"
+    devices:
+      - ${gpu_render_device}:/dev/dri/renderD128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8096/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    labels:
+      - "homeserver.category=media"
+      - "homeserver.description=Media server. QSV HEVC hw transcode enabled, Tailscale (100.64.0.0/10) + LAN treated as local network (see network.xml LocalNetworkSubnets)."
+
+  calibre:
+    image: lscr.io/linuxserver/calibre:latest
+    container_name: calibre
+    profiles: [books]
+    restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+      - CUSTOM_PORT=8080
+      - CUSTOM_HTTPS_PORT=8181
+    volumes:
+      - ${config}/calibre/config:/config
+      - ${books}:/books
+    ports:
+      - "8082:8080"
+      - "8181:8181"
+      - "8081:8081"
+    networks:
+      - frontend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "homeserver.category=media"
+      - "homeserver.description=E-book management server (desktop GUI via browser)"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  calibre-web:
+    image: lscr.io/linuxserver/calibre-web:latest
+    container_name: calibre-web
+    profiles: [books]
+    restart: unless-stopped
+    environment:
+      - PUID=${puid}
+      - PGID=${pgid}
+      - TZ=${tz}
+      - DOCKER_MODS=linuxserver/mods:universal-calibre
+      - OAUTHLIB_RELAX_TOKEN_SCOPE=1
+    volumes:
+      - ${config}/calibre_web/config:/config
+      - ${books}:/books
+    ports:
+      - "8083:8083"
+    networks:
+      - frontend
+    depends_on:
+      calibre:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8083 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Generous: the universal-calibre mod re-downloads/installs on every
+      # fresh container (~2-9 min depending on network), not just first run.
+      start_period: 300s
+    labels:
+      - "homeserver.category=media"
+      - "homeserver.description=E-book web reader. Shares the same ${books} library as calibre (no duplication)."
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # ============================================
+  # AI
+  # ============================================
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    profiles: [ai]
+    restart: always
+    volumes:
+      - ${config}/ollama:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+      - OLLAMA_ORIGINS=http://0.0.0.0:11434
+    networks:
+      - ai-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - "homeserver.category=ai"
+      - "homeserver.description=Local LLM runtime, CPU-only on this host (no NVIDIA GPU present). Hooked up to the `pi` CLI via its built-in llama.cpp provider - see README.md."
+
+  ollama-webui:
+    image: ghcr.io/ollama-webui/ollama-webui:main
+    container_name: ollama-webui
+    profiles: [ai]
+    restart: always
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_API_BASE_URL=/ollama/api
+    ports:
+      - "1234:8080"
+    volumes:
+      - ${config}/ollama-webui:/app/backend/data
+    networks:
+      - ai-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - "homeserver.category=ai"
+      - "homeserver.description=Chat UI for Ollama"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # ============================================
+  # FILE TRANSFER
+  # ============================================
+
+  sftpgo:
+    image: drakkan/sftpgo:latest
+    container_name: sftpgo
+    profiles: [files]
+    restart: unless-stopped
+    ports:
+      - "38427:8080"
+    environment:
+      - TZ=${tz}
+      - SFTPGO_HTTPD__BINDINGS__0__PORT=8080
+    volumes:
+      - ${config}/sftpgo:/var/lib/sftpgo
+      - ${media}:/srv/media:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - "homeserver.category=file-transfer"
+      - "homeserver.description=SFTP/FTP/WebDAV server, read-only media mount"
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  sharer:
+    build: ${sharer_src}
+    container_name: sharer
+    profiles: [sharer]
+    restart: always
+    environment:
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD in the env file}
+      - SESSION_SECRET=${SESSION_SECRET:?set SESSION_SECRET in the env file}
+      - SHARE_ROOT=/data
+      - DB_PATH=/app/data/sharer.db
+      - PORT=8080
+      - COOKIE_SECURE=true
+    volumes:
+      - ${share_dir}:/data:ro
+      - ${config}/sharer:/app/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# ============================================
+# NETWORKS
+# ============================================
+
+networks:
+  infrastructure:
+    name: infrastructure
+    driver: bridge
+  arr-network:
+    name: arr-network
+    driver: bridge
+  frontend:
+    name: frontend
+    driver: bridge
+  ai-network:
+    name: ai_network
+    driver: bridge

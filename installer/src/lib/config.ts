@@ -14,6 +14,17 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
+  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir. */
+  server: {
+    dataDir: string;
+    dataDisk: string;
+    configDir: string;
+    backupDir: string;
+    shareDir: string;
+    timezone: string;
+    profiles: string;
+    sharerRepo: string;
+  };
 };
 
 export type Feature = keyof Config['features'];
@@ -28,6 +39,16 @@ const DEFAULTS: Config = {
   smb: {},
   flowd: { journalRemote: '', machine: 'macbook', privateJournalVaultDir: '' },
   features: { flowd: false, vpn: false, pokemon: false, display: false, piNotifyIcon: false, claudeTmux: false },
+  server: {
+    dataDir: '/mnt/data',
+    dataDisk: '',
+    configDir: '~/docker',
+    backupDir: '',
+    shareDir: '',
+    timezone: 'UTC',
+    profiles: 'media,arr,books,ai,infra,files,sharer',
+    sharerRepo: '',
+  },
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

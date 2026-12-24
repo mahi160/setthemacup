@@ -1,6 +1,6 @@
 # Compose file
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -20,6 +20,6 @@ Copy it to `server/compose.yml`, then change only this:
 7. `server/env.example` with dummy values.
 
 ## Done when
-- [ ] `docker compose --env-file server/env.example -f server/compose.yml config -q` passes (add to CI).
-- [ ] Each profile alone passes `config -q`.
-- [ ] A diff against the old file shows only the changes above.
+- [x] `docker compose --env-file server/env.example -f server/compose.yml config -q` passes (add to CI).
+- [x] Each profile alone passes `config -q`.
+- [x] A diff against the old file shows only the changes above.

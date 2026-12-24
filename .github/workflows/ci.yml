@@ -45,3 +45,11 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm run test:arch
+      # The container has no docker, so the compose checks run on the runner
+      - name: Compose file
+        run: |
+          docker compose --env-file ../server/env.example -f ../server/compose.yml config -q
+          for profile in media arr books ai infra files sharer; do
+            COMPOSE_PROFILES=$profile docker compose --env-file ../server/env.example -f ../server/compose.yml config -q
+          done
+          node --test src/server-env.test.ts

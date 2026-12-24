@@ -47,8 +47,8 @@ Arch dev environment
 - [x] [35 — Git, SSH, Neovim, AI and private steps on Linux](35-remaining-shared-steps-linux.md) · M
 
 Server
-- [ ] [36 — Server config and generated env](36-server-config.md) · M
-- [ ] [37 — Compose file](37-compose-file.md) · M
+- [x] [36 — Server config and generated env](36-server-config.md) · M
+- [x] [37 — Compose file](37-compose-file.md) · M
 - [ ] [38 — Data disk step](38-data-disk-step.md) · M
 - [ ] [39 — Tailscale and SSH access step](39-tailscale-and-ssh-step.md) · M
 - [ ] [40 — Stack step](40-stack-step.md) · L

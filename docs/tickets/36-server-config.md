@@ -1,6 +1,6 @@
 # Server config and generated env
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -18,5 +18,5 @@
 3. Secrets (`ADMIN_PASSWORD`, `SESSION_SECRET`) come from `server-secrets.env` in the private repo; generate random values into it if missing. Never log them.
 
 ## Done when
-- [ ] Tests: defaults, overrides, unknown key rejected, secrets generated once and kept.
-- [ ] No IP, UUID or private path in the repo.
+- [x] Tests: defaults, overrides, unknown key rejected, secrets generated once and kept.
+- [x] No IP, UUID or private path in the repo.
