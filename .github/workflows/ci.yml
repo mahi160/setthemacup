@@ -27,6 +27,8 @@ jobs:
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck && pnpm test
+      # The stock macOS bash (3.2) must still parse the entry point
+      - run: /bin/bash -n ../bootstrap.sh
 
   arch:
     runs-on: ubuntu-latest
