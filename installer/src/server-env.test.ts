@@ -30,7 +30,6 @@ test('server env: defaults', () => {
     downloads: '/mnt/data/Downloads/Downloads',
     new: '/mnt/data/Downloads/New',
     media: '/mnt/data/Media',
-    data: '/mnt/data',
     share_dir: '/mnt/data/Share',
     backup_dir: '/mnt/data/Backup/homelab',
     server_ip: '192.0.2.10',
@@ -118,6 +117,29 @@ test('compose: valid as a whole and with each profile alone', { skip: noDocker }
     compose(example, file, ['config', '-q'], profile);
     assert.equal(compose(example, file, ['config', '--services'], profile).trim().split('\n').sort().join(' '), names);
   }
+});
+
+test('compose: each service sees only the data folders its job needs', { skip: noDocker }, () => {
+  const file = join(REPO, 'server/compose.yml');
+  const out = JSON.parse(compose(join(REPO, 'server/env.example'), file, ['config', '--format', 'json']));
+  const root = '/srv/example/data/';
+  const seen: Record<string, string> = {};
+  for (const [name, service] of Object.entries<{ volumes?: { source: string; read_only?: boolean }[] }>(out.services)) {
+    const data = (service.volumes ?? []).filter((v) => `${v.source}/`.startsWith(root));
+    if (data.length) seen[name] = data.map((v) => `${v.source.slice(root.length)}${v.read_only ? ':ro' : ''}`).sort().join(' ');
+  }
+  assert.deepEqual(seen, {
+    bazarr: 'Downloads/New Media/Movies Media/Series',
+    calibre: 'Media/Books',
+    'calibre-web': 'Media/Books',
+    // Writable: it saves metadata and subtitles next to the media
+    jellyfin: 'Downloads/New Media/Movies Media/Series',
+    radarr: 'Downloads/Downloads Downloads/New Media/Movies',
+    sftpgo: 'Media:ro',
+    sharer: 'Share:ro',
+    sonarr: 'Downloads/Downloads Downloads/New Media/Series',
+    transmission: 'Downloads/Downloads',
+  });
 });
 
 test('compose: env values with spaces, $, # and quotes arrive unchanged', { skip: noDocker }, () => {

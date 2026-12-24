@@ -55,7 +55,6 @@ export function serverEnv(config: Config, host: Host, secrets: Secrets): string 
   const env = {
     config: server.configDir,
     ...serverPaths(config),
-    data: server.dataDir,
     server_ip: host.lanIp,
     tz: server.timezone,
     puid: String(host.uid),
