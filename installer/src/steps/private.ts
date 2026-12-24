@@ -25,7 +25,7 @@ const reload = (ctx: Ctx) => {
 export const IN_BROWSER = process.platform === 'darwin' ? 'in your browser' : 'from any device: open the URL and enter the code shown';
 
 /** git with gh as the credential helper: works over HTTPS before any SSH key is on GitHub */
-const git = (ctx: Ctx, args: string[], progress?: (m: string) => void) =>
+export const git = (ctx: Ctx, args: string[], progress?: (m: string) => void) =>
   ctx.sh.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', ...args], { onLine: progress });
 
 async function ghLogin(ctx: Ctx): Promise<string> {

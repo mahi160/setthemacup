@@ -12,7 +12,7 @@ export const SERVER_SECRETS = join(dirname(PRIVATE_ENV), 'server-secrets.env');
 /** Where server.sharerRepo is cloned; compose builds sharer from it */
 export const SHARER_SRC = join(homedir(), '.local/share/setthemacup/sharer');
 
-export type Host = { uid: number; gid: number; lanIp: string; renderGid: number };
+export type Host = { uid: number; gid: number; lanIp: string; renderGid: number; renderDevice?: string };
 
 const SECRETS = {
   ADMIN_PASSWORD: () => randomBytes(18).toString('base64url'),
@@ -50,7 +50,7 @@ export function serverEnv(config: Config, host: Host, secrets: Secrets): string 
     tz: server.timezone,
     puid: String(host.uid),
     pgid: String(host.gid),
-    gpu_render_device: '/dev/dri/renderD128',
+    gpu_render_device: host.renderDevice ?? '/dev/dri/renderD128',
     gpu_render_group: String(host.renderGid),
     sharer_src: SHARER_SRC,
     COMPOSE_PROFILES: server.profiles,

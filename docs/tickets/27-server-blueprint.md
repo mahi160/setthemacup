@@ -51,7 +51,7 @@ Server
 - [x] [37 — Compose file](37-compose-file.md) · M
 - [x] [38 — Data disk step](38-data-disk-step.md) · M
 - [x] [39 — Tailscale and SSH access step](39-tailscale-and-ssh-step.md) · M
-- [ ] [40 — Stack step](40-stack-step.md) · L
+- [x] [40 — Stack step](40-stack-step.md) · L
 - [ ] [41 — Backups](41-backups.md) · M
 - [ ] [42 — Restore](42-restore.md) · M
 - [ ] [43 — Monitoring](43-monitoring.md) · S

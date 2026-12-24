@@ -42,7 +42,7 @@ test('macOS offers every step, in order', () => {
 });
 
 test('linux hides macOS steps and explains --only on them', () => {
-  const ids = ['system', 'private', 'dotfiles', 'git', 'disk', 'access', 'nvim', 'ai'];
+  const ids = ['system', 'private', 'dotfiles', 'git', 'disk', 'access', 'stack', 'nvim', 'ai'];
   assert.deepEqual(available(steps, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.deepEqual(select(steps, { only: [], skip: ['apps'] }, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.throws(() => select(steps, { only: ['apps'], skip: [] }, ALL_ON, 'linux'), /apps does not run on linux \(only on: darwin\)/);

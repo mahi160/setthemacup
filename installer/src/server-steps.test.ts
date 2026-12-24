@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { loadConfig } from './lib/config.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
+import { cloneUrl, containerNames, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
 
 const UUID = '0b1c2d3e-0000-4000-8000-000000000001';
@@ -75,6 +76,7 @@ function fake(reply: (command: string) => { ok?: boolean; stdout?: string } = ()
     warn: (m: string) => warnings.push(m),
     sh: {
       capture: async (cmd: string, args: string[]) => exec(cmd, args),
+      ok: async (cmd: string, args: string[]) => exec(cmd, args).ok,
       run: async (cmd: string, args: string[]) => {
         ran.push([cmd, ...args].join(' '));
         const result = exec(cmd, args);
@@ -154,4 +156,46 @@ test('disk: a missing data disk creates nothing', async () => {
   await disk.run(ctx);
   assert.match(failed.join(), /no filesystem with UUID/);
   assert.deepEqual(ran, []);
+});
+
+/** Folders that exist, so only what a test is about stops the stack step */
+function serverFolders() {
+  const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+  for (const d of ['Media/Movies', 'Media/Series', 'Media/Books', 'Media/Music', 'Downloads/Downloads', 'Downloads/New']) mkdirSync(join(dataDir, d), { recursive: true });
+  return dataDir;
+}
+const startsStack = (ran: string[]) => ran.some((c) => c.includes(' up -d'));
+
+test('stack: an unmounted data disk stops the step before anything changes', async () => {
+  const { ctx, ran, failed } = fake((c) => (c.startsWith('findmnt') ? { ok: false } : {}), { dataDisk: UUID, dataDir: serverFolders() });
+  await stack.run(ctx);
+  assert.match(failed.join(), /not mounted/);
+  assert.ok(!startsStack(ran));
+  assert.deepEqual(ran, []);
+});
+
+test('stack: missing media folders stop the step', async () => {
+  const { ctx, ran, failed } = fake(undefined, { dataDir: '/nonexistent/data' });
+  await stack.run(ctx);
+  assert.match(failed.join(), /missing folders/);
+  assert.deepEqual(ran, []);
+});
+
+test('stack: a container of the same name from another stack stops it before up', async () => {
+  const other = (c: string) => (c.startsWith('docker ps') ? { stdout: 'jellyfin\thomelab-stack\t/old/docker-compose.yml\nunrelated\t\t\n' } : {});
+  const { ctx, ran, failed } = fake(other, { profiles: 'media', dataDir: serverFolders() });
+  ctx.repo = join(import.meta.dirname, '../..');
+  await stack.run(ctx);
+  assert.match(failed.join(), /jellyfin \(project homelab-stack, \/old\/docker-compose\.yml\)/);
+  assert.ok(!failed.join().includes('unrelated'));
+  assert.ok(!startsStack(ran));
+  assert.ok(!ran.some((c) => / (rm|stop|down) /.test(c)));
+});
+
+test('stack: container names of the enabled profiles, and clone addresses', () => {
+  const compose = readFileSync(join(import.meta.dirname, '../../server/compose.yml'), 'utf8');
+  assert.deepEqual(containerNames(compose, ['books', 'sharer']), ['calibre', 'calibre-web', 'sharer']);
+  for (const repo of ['me/sharer', 'git@github.com:me/sharer.git', 'https://github.com/me/sharer.git']) {
+    assert.equal(cloneUrl(repo), 'https://github.com/me/sharer.git');
+  }
 });

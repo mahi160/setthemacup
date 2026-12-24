@@ -73,5 +73,5 @@ Usage: setup [options]
   -h, --help         this help
 
 Steps: system (Linux), homebrew, cli, private, dotfiles, git,
-       disk (Linux), access (Linux), nvim, ai, extras, flowd, apps, macos
+       disk (Linux), access (Linux), stack (Linux), nvim, ai, extras, flowd, apps, macos
 Details: https://mahi160.github.io/setthemacup/`;

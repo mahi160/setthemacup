@@ -1,6 +1,6 @@
 # Stack step
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** L
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -22,6 +22,14 @@
 9. Enable a weekly image prune timer. `nextSteps`: first-run URLs.
 
 ## Done when
-- [ ] Each sub-action is a `ctx.task` and safe to repeat.
-- [ ] `test:arch` dry run lists all commands, with no secret in output or log.
-- [ ] Test: unmounted data disk stops the step before `up`.
+- [x] Each sub-action is a `ctx.task` and safe to repeat.
+- [x] `test:arch` dry run lists all commands, with no secret in output or log.
+- [x] Test: unmounted data disk stops the step before `up`.
+
+## Notes
+- The disk and folder check runs first, so nothing changes on a machine without its data disk. A dry run only warns.
+- `sftpgo/` is created for uid 1000 (the image's user), not puid:pgid.
+- Without `/dev/dri/renderD128` the env file maps `/dev/null` there, so Jellyfin still starts.
+- A container with one of our names but from another project or compose file stops the step; moving over is ticket 46.
+- New secrets are pushed with `pushPrivate`, which commits the whole private repo (as the daily sync does).
+- `up` gets `--build` with the `sharer` profile, so a pulled checkout is rebuilt.

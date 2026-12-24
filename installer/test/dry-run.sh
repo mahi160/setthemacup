@@ -6,6 +6,9 @@ set -euo pipefail
 if [[ -f /.dockerenv ]]; then
   mkdir -p -m 700 ~/.ssh
   echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test' >~/.ssh/authorized_keys
+  # A placeholder repo, so the dry run reaches the sharer clone
+  mkdir -p ~/.config/setthemacup
+  echo '{"server":{"sharerRepo":"example/sharer"}}' >~/.config/setthemacup/config.json
 fi
 
 out="$(timeout 120 node src/index.ts --dry-run --yes </dev/null)"
@@ -18,9 +21,19 @@ if grep -E '\[dry-run\] .*(\bbrew\b|osascript|launchctl|defaults |--apple-)' ../
   echo 'dry run: planned a macOS command' >&2
   exit 1
 fi
-for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale up' 'of=/etc/ssh/sshd_config.d/50-keys-only.conf' 'sshd -t' 'systemctl reload sshd' 'tailscale serve --bg 8080'; do
+for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale up' 'of=/etc/ssh/sshd_config.d/50-keys-only.conf' 'sshd -t' 'systemctl reload sshd' 'tailscale serve --bg 8080' \
+  'systemctl enable --now docker' 'usermod -aG docker' 'clone --progress https://github.com/example/sharer.git' 'sysctl -q -p' \
+  'sudo -A docker compose -p homelab-stack --env-file ' 'up -d --build' 'systemctl enable --now setthemacup-docker-prune.timer'; do
   if ! grep -qF -- "$want" ../logs/*.log; then
     echo "dry run: missing command: $want" >&2
     exit 1
   fi
 done
+if grep -E 'ADMIN_PASSWORD=|SESSION_SECRET=' <<<"$out" ../logs/*.log; then
+  echo 'dry run: printed a secret' >&2
+  exit 1
+fi
+if [[ -f /.dockerenv && (-e ~/.local/state/setthemacup/server.env || -e ~/.config/setthemacup/server-secrets.env || -e ~/.local/share/setthemacup/sharer) ]]; then
+  echo 'dry run: wrote the env file, the secrets or cloned' >&2
+  exit 1
+fi

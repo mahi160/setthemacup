@@ -56,14 +56,14 @@ function present(path: string): boolean {
 }
 
 /** Each missing folder and missing parent, parents first */
-function missingDirs(dirs: string[]): string[] {
+export function missingDirs(dirs: string[]): string[] {
   const missing = new Set<string>();
   for (const dir of dirs) for (let d = dir; !present(d); d = dirname(d)) missing.add(d);
   return [...missing].sort((a, b) => a.length - b.length);
 }
 
 /** UUID of what is mounted on `dir`; undefined when nothing is */
-async function mountedUuid(ctx: Ctx, dir: string): Promise<string | undefined> {
+export async function mountedUuid(ctx: Ctx, dir: string): Promise<string | undefined> {
   const r = await ctx.sh.capture('findmnt', ['-n', '-o', 'UUID', '--mountpoint', dir]);
   return r.ok ? (r.stdout.trim().split('\n').pop() ?? '') : undefined;
 }
