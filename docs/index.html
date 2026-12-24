@@ -180,7 +180,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 <span class="t-act">◆</span>  Choose what to set up <span class="t-dim">(Homebrew always runs)</span>
 <span class="t-bar">│</span>  <span class="t-on">◼</span> CLI tools         <span class="t-dim">git, neovim, tmux, fzf, lazygit, gh, …</span>
 <span class="t-bar">│</span>  <span class="t-on">◼</span> Private settings  <span class="t-dim">Restore private.env, VPN gateways and l…</span>
-<span class="t-bar">│</span>  <span class="t-on">◼</span> Dotfiles + theme  <span class="t-dim">oh-my-zsh, then link zsh, git, ghostty,…</span>
+<span class="t-bar">│</span>  <span class="t-on">◼</span> Dotfiles + theme  <span class="t-dim">oh-my-zsh, then link zsh, git, tmux, nv…</span>
 <span class="t-bar">│</span>  <span class="t-on">◼</span> Git + SSH         <span class="t-dim">Git identity</span>
 <span class="t-bar">│</span>  <span class="t-on">◼</span> Neovim            <span class="t-dim">LazyVim plugins synced headlessly</span>
 <span class="t-bar">│</span>  <span class="t-on">◼</span> AI skills         <span class="t-dim">Agent skills for pi</span>
@@ -221,7 +221,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Private settings <code class="step-id">--only private</code></h3>
           <p class="step-sum">Restore private.env, VPN gateways and local aliases from your private GitHub repo</p>
-          <ul><li>Logs in with gh, then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once, then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; the daily sync commits and pushes any changes</li></ul>
+          <ul><li>Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once, then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; the daily sync commits and pushes any changes</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>git</code></span></p>
         </div>
       </li>
@@ -229,8 +229,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-n" aria-hidden="true">04</div>
         <div class="step-body">
           <h3>Dotfiles + theme <code class="step-id">--only dotfiles</code></h3>
-          <p class="step-sum">oh-my-zsh, then link zsh, git, ghostty, tmux, nvim, lazygit, fastfetch, pi configs</p>
-          <ul><li>Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins</li><li>Links dotfiles/{zsh,git,ghostty,tmux,nvim,lazygit,fastfetch,pi,stow} into $HOME with GNU stow</li><li>Real files in the way are moved to ~/.setup-backup/&lt;date&gt;/ (paths kept), never overwritten</li><li>Creates the theme links (<code>theme</code> state in ~/.config/theme, default kanagawa-wave)</li></ul>
+          <p class="step-sum">oh-my-zsh, then link zsh, git, tmux, nvim, lazygit, fastfetch, pi (and on macOS ghostty) configs</p>
+          <ul><li>Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins</li><li>Links dotfiles/{zsh,git,ghostty,tmux,nvim,lazygit,fastfetch,pi,stow} into $HOME with GNU stow (ghostty on macOS only)</li><li>Linux: also links the portable bin/ commands (dev, note, theme, tmux widgets, …) into ~/.local/bin; macOS links them in Extras</li><li>Real files in the way are moved to ~/.setup-backup/&lt;date&gt;/ (paths kept), never overwritten</li><li>Creates the theme links (<code>theme</code> state in ~/.config/theme, default kanagawa-wave)</li></ul>
           <p class="needs">Pulls in <span><code>stow</code> <code>git</code></span></p>
         </div>
       </li>
@@ -239,7 +239,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Git + SSH <code class="step-id">--only git</code></h3>
           <p class="step-sum">Git identity (personal + work via includeIf), SSH keys, optional upload to GitHub</p>
-          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from config.json plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Up front: asks a passphrase for each new ed25519 key (stored in the macOS Keychain), then logs in with gh and uploads each key to its GitHub account</li></ul>
+          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from config.json plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>stow</code></span></p>
         </div>
       </li>

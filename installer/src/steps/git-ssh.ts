@@ -6,6 +6,7 @@ import { exists, readText, writeFile } from '../lib/fs.ts';
 import { storeSecret } from '../lib/secrets.ts';
 import { plan, stow } from '../lib/stow.ts';
 import type { Ctx, Step } from '../types.ts';
+import { IN_BROWSER } from './private.ts';
 
 interface Key {
   label: string;
@@ -63,13 +64,13 @@ const hasScope = async (ctx: Ctx) => {
 /** Log in when needed (always for the work account), add the key, then switch back to `restoreUser`. */
 async function upload(ctx: Ctx, key: Key, opts: { login: boolean; restoreUser?: string }): Promise<void> {
   if (opts.login) {
-    await ctx.interactive(`Log in to GitHub (${key.label} account) in your browser`, () =>
+    await ctx.interactive(`Log in to GitHub (${key.label} account) ${IN_BROWSER}`, () =>
       ctx.sh.run('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--skip-ssh-key', '--web', '--scopes', SCOPE], {
         interactive: true,
       }),
     );
   } else if (!(await hasScope(ctx))) {
-    await ctx.interactive(`Allow gh to add SSH keys (${key.label} account) — approve in your browser`, () =>
+    await ctx.interactive(`Allow gh to add SSH keys (${key.label} account) — approve ${IN_BROWSER}`, () =>
       ctx.sh.run('gh', ['auth', 'refresh', '--hostname', 'github.com', '--scopes', SCOPE], { interactive: true }),
     );
   }
@@ -82,11 +83,17 @@ async function upload(ctx: Ctx, key: Key, opts: { login: boolean; restoreUser?: 
   }
 }
 
-/** Ask for a passphrase (twice), create the key, and store the passphrase in the Keychain. */
+/** ssh-add for a new key; macOS also saves the passphrase. Undefined: Linux with no agent to add to. */
+export function sshAddArgs(platform: NodeJS.Platform, file: string, agent: string | undefined): string[] | undefined {
+  if (platform === 'darwin') return ['--apple-use-keychain', file];
+  return agent ? [file] : undefined;
+}
+
+/** Ask for a passphrase (twice), create the key, and add it to ssh-add (on macOS, the Keychain). */
 async function createKey(ctx: Ctx, key: Key): Promise<void> {
   let passphrase = '';
   for (;;) {
-    const first = await p.password({ message: `Passphrase for your new ${key.label} SSH key (saved in Keychain)`, validate: (v) => (v && v.length >= 8 ? undefined : 'At least 8 characters') });
+    const first = await p.password({ message: `Passphrase for your new ${key.label} SSH key${process.platform === 'darwin' ? ' (saved in Keychain)' : ''}`, validate: (v) => (v && v.length >= 8 ? undefined : 'At least 8 characters') });
     if (p.isCancel(first)) throw new Error('cancelled');
     const again = await p.password({ message: 'Same passphrase again' });
     if (p.isCancel(again)) throw new Error('cancelled');
@@ -100,14 +107,17 @@ async function createKey(ctx: Ctx, key: Key): Promise<void> {
     if (!ctx.dryRun) mkdirSync(join(ctx.home, '.ssh'), { recursive: true, mode: 0o700 });
     // -N puts the passphrase in argv for the few ms ssh-keygen runs; acceptable on a personal Mac
     await ctx.sh.run('ssh-keygen', ['-q', '-t', 'ed25519', '-C', key.email, '-f', key.file, '-N', passphrase]);
+    const add = sshAddArgs(process.platform, key.file, process.env.SSH_AUTH_SOCK);
     // ssh-add reads the passphrase through lib/askpass instead of a terminal prompt
-    await ctx.sh.run('ssh-add', ['--apple-use-keychain', key.file], {
-      env: {
-        SSH_ASKPASS: join(ctx.repo, 'installer/src/lib/askpass'),
-        SSH_ASKPASS_REQUIRE: 'force',
-        SETTHEMACUP_SECRET_FILE: storeSecret(`ssh-${key.label}`, passphrase),
-      },
-    });
+    if (add) {
+      await ctx.sh.run('ssh-add', add, {
+        env: {
+          SSH_ASKPASS: join(ctx.repo, 'installer/src/lib/askpass'),
+          SSH_ASKPASS_REQUIRE: 'force',
+          SETTHEMACUP_SECRET_FILE: storeSecret(`ssh-${key.label}`, passphrase),
+        },
+      });
+    }
     return key.file.replace(ctx.home, '~');
   });
 }
@@ -120,7 +130,7 @@ export const gitSsh: Step = {
     '~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)',
     '~/.gitconfig.local gets [user] from config.json plus an includeIf that switches to the work identity under work.dir',
     '~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand',
-    'Up front: asks a passphrase for each new ed25519 key (stored in the macOS Keychain), then logs in with gh and uploads each key to its GitHub account',
+    'Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account',
   ],
   requires: ['gh', 'stow'],
 
@@ -155,6 +165,8 @@ export const gitSsh: Step = {
     await ctx.task('SSH keys', async () => {
       const list = keys(ctx);
       const missing = list.filter((k) => !exists(k.file)).map((k) => k.label);
+      // A dry run creates no keys, so it can't fail for lacking them
+      if (missing.length && ctx.dryRun) return `would need ${missing.join(', ')} key`;
       if (missing.length) throw new Error(`missing ${missing.join(', ')} key — run \`setup --only git\` to create it`);
       return list.length ? list.map((k) => k.label).join(' + ') : 'none (no email in config.json)';
     });

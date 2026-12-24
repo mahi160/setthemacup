@@ -18,7 +18,7 @@ const HELPER_FEATURE: Record<string, Feature> = {
 };
 
 const allHelpers = (ctx: Ctx) => readdirSync(join(ctx.repo, 'bin')).filter((f) => !f.startsWith('.'));
-const isOn = (ctx: Ctx, helper: string) => {
+export const isOn = (ctx: Ctx, helper: string) => {
   const feature = HELPER_FEATURE[helper];
   return !feature || ctx.config.features[feature];
 };

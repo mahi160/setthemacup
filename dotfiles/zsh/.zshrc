@@ -17,6 +17,7 @@ fpath=("$ZSH_CUSTOM/plugins/zsh-completions/src" "${HOMEBREW_PREFIX:-/opt/homebr
 
 # zsh-syntax-highlighting must stay last
 plugins=(git brew fnm fzf z gh sudo copypath extract colored-man-pages zsh-autosuggestions zsh-syntax-highlighting)
+[[ $OSTYPE == darwin* ]] || plugins=(${plugins:#brew})
 
 source "$ZSH/oh-my-zsh.sh"
 

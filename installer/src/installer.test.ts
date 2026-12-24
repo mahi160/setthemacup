@@ -12,6 +12,9 @@ import { plist } from './lib/launchd.ts';
 import { archName } from './lib/pkg.ts';
 import { parsePlan } from './lib/stow.ts';
 import { available, parse, select } from './plan.ts';
+import type { Ctx } from './types.ts';
+import { helpers, packages } from './steps/dotfiles.ts';
+import { sshAddArgs } from './steps/git-ssh.ts';
 import { steps } from './steps/index.ts';
 import { PAM_REATTACH, sudoLocal } from './steps/macos.ts';
 
@@ -43,6 +46,24 @@ test('linux hides macOS steps and explains --only on them', () => {
   assert.deepEqual(available(steps, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.deepEqual(select(steps, { only: [], skip: ['apps'] }, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.throws(() => select(steps, { only: ['apps'], skip: [] }, ALL_ON, 'linux'), /apps does not run on linux \(only on: darwin\)/);
+});
+
+test('dotfiles: ghostty and the extra helper links differ by platform', () => {
+  const names = (platform: NodeJS.Platform) => packages(platform).map(([pkg]) => pkg);
+  assert.deepEqual(names('darwin'), ['zsh', 'git', 'ghostty', 'tmux', 'nvim', 'lazygit', 'fastfetch', 'pi', 'stow']);
+  assert.deepEqual(names('linux'), names('darwin').filter((p) => p !== 'ghostty'));
+  const ctx = { repo: join(import.meta.dirname, '../..'), config: { features: ALL_ON } } as Ctx;
+  assert.deepEqual(helpers(ctx, 'darwin'), []);
+  assert.ok(helpers(ctx, 'linux').includes('theme'));
+  assert.ok(!helpers(ctx, 'linux').includes('vpn'));
+  ctx.config.features = { ...ALL_ON, claudeTmux: false };
+  assert.ok(!helpers(ctx, 'linux').includes('claude-tmux'));
+});
+
+test('ssh-add: Keychain on macOS; on Linux a plain add, only with an agent', () => {
+  assert.deepEqual(sshAddArgs('darwin', '/k', undefined), ['--apple-use-keychain', '/k']);
+  assert.deepEqual(sshAddArgs('linux', '/k', '/run/agent.sock'), ['/k']);
+  assert.equal(sshAddArgs('linux', '/k', undefined), undefined);
 });
 
 test('parse reads flags and comma lists', () => {

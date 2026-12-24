@@ -21,13 +21,17 @@ const reload = (ctx: Ctx) => {
   ctx.config = loadConfig(ctx.repo);
 };
 
+/** A server has no browser: gh prints a URL and a one-time code to use elsewhere */
+export const IN_BROWSER = process.platform === 'darwin' ? 'in your browser' : 'from any device: open the URL and enter the code shown';
+
 /** git with gh as the credential helper: works over HTTPS before any SSH key is on GitHub */
 const git = (ctx: Ctx, args: string[], progress?: (m: string) => void) =>
   ctx.sh.run('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', ...args], { onLine: progress });
 
 async function ghLogin(ctx: Ctx): Promise<string> {
   if (!(await ctx.sh.ok('gh', ['auth', 'status', '--hostname', 'github.com']))) {
-    await ctx.interactive('Log in to GitHub (personal account) to restore your private settings', () =>
+    const where = process.platform === 'darwin' ? '' : ` — ${IN_BROWSER}`;
+    await ctx.interactive(`Log in to GitHub (personal account) to restore your private settings${where}`, () =>
       ctx.sh.run('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'ssh', '--skip-ssh-key', '--web', '--scopes', 'admin:public_key'], {
         interactive: true,
       }),
@@ -39,7 +43,7 @@ async function ghLogin(ctx: Ctx): Promise<string> {
 /** No private repo yet: ask for the values, write private.env, publish it as a new private repo. */
 async function createFromPrompts(ctx: Ctx, repo: string): Promise<void> {
   if (ctx.yes) throw new Error(`no ${repo} on GitHub and --yes can't ask for values; run \`setup --only private\``);
-  p.note(`No ${repo} on GitHub yet. Answer once; it's saved privately and restored on every other Mac.`, 'Private settings');
+  p.note(`No ${repo} on GitHub yet. Answer once; it's saved privately and restored on every other ${process.platform === 'darwin' ? 'Mac' : 'machine'}.`, 'Private settings');
   const values: Record<string, string> = {};
   for (const f of FIELDS) {
     const answer = await p.text({
@@ -64,7 +68,7 @@ export const privateSettings: Step = {
   title: 'Private settings',
   summary: 'Restore private.env, VPN gateways and local aliases from your private GitHub repo',
   details: [
-    `Logs in with gh, then clones <you>/${PRIVATE_REPO_NAME} (private) to ~/.config/setthemacup over HTTPS`,
+    `Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones <you>/${PRIVATE_REPO_NAME} (private) to ~/.config/setthemacup over HTTPS`,
     'No such repo yet: asks for each value once, then creates the private repo from your answers',
     'Already cloned: pulls the latest',
     'Links local.zsh into ~/.config/zsh; the daily sync commits and pushes any changes',

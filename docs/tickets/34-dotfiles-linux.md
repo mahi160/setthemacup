@@ -1,6 +1,6 @@
 # Dotfiles and helper commands on Linux
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** S
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -17,5 +17,12 @@
 5. Guard `osascript` in `bin/theme`.
 
 ## Done when
-- [ ] In the test container, `setup --only dotfiles --yes` runs for real, `zsh -ic exit` prints no errors, and `ssh -G github.com` succeeds.
-- [ ] macOS links are unchanged.
+- [x] In the test container, `setup --only dotfiles --yes` runs for real, `zsh -ic exit` prints no errors, and `ssh -G github.com` succeeds.
+- [x] macOS links are unchanged.
+
+## Notes
+- `bin/tmux-pi` was never committed (`tmux.conf` binds it, AGENTS.md describes it). It is in the Linux list and gets linked once the file exists; `C-a /` does nothing until then.
+- `test:arch` now does the real run (`installer/test/dotfiles.sh`, about 80s): `bootstrap.sh --only dotfiles --yes` with the required system step, then `zsh -lic exit` on a pty and `ssh -G`. It needs GitHub and the AUR. The system step needed no fix.
+- `ssh` accepts the `Include` of the missing OrbStack file.
+- `zsh -ic exit` prints nothing but returns 1: the last test in `.zshrc` (work CA file) is false. Same on macOS; left as is.
+- On Linux `theme` does not live-reload running nvim: it looks for sockets under `$TMPDIR`, not `$XDG_RUNTIME_DIR`.

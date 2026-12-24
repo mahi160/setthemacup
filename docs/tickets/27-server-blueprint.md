@@ -43,8 +43,8 @@ Foundation
 Arch dev environment
 - [x] [32 — pacman library and system step](32-pacman-and-system-step.md) · M
 - [x] [33 — bootstrap.sh on Arch](33-bootstrap-arch.md) · M
-- [ ] [34 — Dotfiles and helper commands on Linux](34-dotfiles-linux.md) · S
-- [ ] [35 — Git, SSH, Neovim, AI and private steps on Linux](35-remaining-shared-steps-linux.md) · M
+- [x] [34 — Dotfiles and helper commands on Linux](34-dotfiles-linux.md) · S
+- [x] [35 — Git, SSH, Neovim, AI and private steps on Linux](35-remaining-shared-steps-linux.md) · M
 
 Server
 - [ ] [36 — Server config and generated env](36-server-config.md) · M
