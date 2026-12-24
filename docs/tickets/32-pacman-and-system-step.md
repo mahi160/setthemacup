@@ -1,6 +1,6 @@
 # pacman library and system step
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -16,6 +16,6 @@
 4. `steps/system.ts` (`platforms: ['linux']`, `required: true`, first): `pacman -Syu`, install the lists, `pnpm add -g` from `pnpm.json`, make zsh the login shell.
 
 ## Done when
-- [ ] Tests for name mapping and no duplicate packages.
-- [ ] `test:arch` dry run prints the pacman commands.
-- [ ] In the test container, every package name resolves with `pacman -Si` (AUR: note how checked).
+- [x] Tests for name mapping and no duplicate packages.
+- [x] `test:arch` dry run prints the pacman commands.
+- [x] In the test container, every package name resolves with `pacman -Si` (AUR: note how checked). All 22 pacman names resolve; `herdr-bin` and `yay-bin` checked with the AUR RPC (`/rpc/v5/info`).

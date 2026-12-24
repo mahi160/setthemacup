@@ -64,4 +64,6 @@ export function saveManifest(m: Manifest): void {
   write('skills.json', { sources: m.skills });
 }
 
+export const loadArch = () => read<{ pacman: Package[]; aur: Package[] }>('arch.json');
+
 export const loadIgnore = (): Ignore => read<Ignore>('sync-ignore.json');

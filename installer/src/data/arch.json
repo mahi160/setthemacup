@@ -1,0 +1,29 @@
+{
+  "pacman": [
+    {"name":"base-devel","category":"Base","desc":"Compiler and build tools, needed for AUR packages"},
+    {"name":"git","category":"Git","desc":"Version control"},
+    {"name":"openssh","category":"Network","desc":"SSH client and server"},
+    {"name":"curl","category":"Network","desc":"HTTP client"},
+    {"name":"github-cli","category":"Git","desc":"GitHub CLI (`gh`)"},
+    {"name":"git-delta","category":"Git","desc":"Syntax-highlighted diffs (git pager)"},
+    {"name":"lazygit","category":"Git","desc":"Git TUI (`lg`)"},
+    {"name":"neovim","category":"Editor","desc":"Editor, LazyVim config (`v`)"},
+    {"name":"tree-sitter-cli","category":"Editor","desc":"Parser builds for nvim-treesitter"},
+    {"name":"ripgrep","category":"Editor","desc":"Fast grep, used by LazyVim pickers"},
+    {"name":"fd","category":"Editor","desc":"Fast find, used by LazyVim pickers"},
+    {"name":"tmux","category":"Terminal","desc":"Terminal multiplexer (no plugins)"},
+    {"name":"fzf","category":"Terminal","desc":"Fuzzy finder"},
+    {"name":"stow","category":"Terminal","desc":"Links dotfiles into $HOME"},
+    {"name":"fastfetch","category":"Terminal","desc":"System info"},
+    {"name":"zsh","category":"Terminal","desc":"Login shell"},
+    {"name":"mosh","category":"Network","desc":"SSH that survives bad connections"},
+    {"name":"lazydocker","category":"Dev","desc":"Docker TUI (`ld`)"},
+    {"name":"onefetch","category":"Terminal","desc":"Repo info (`of`)"},
+    {"name":"docker","category":"Dev","desc":"Container engine"},
+    {"name":"docker-compose","category":"Dev","desc":"`docker compose`"},
+    {"name":"tailscale","category":"Network","desc":"Tailscale VPN"}
+  ],
+  "aur": [
+    {"name":"herdr-bin","category":"AI","desc":"Supervise multiple coding agents in one terminal"}
+  ]
+}

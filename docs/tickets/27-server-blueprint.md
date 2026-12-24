@@ -41,7 +41,7 @@ Foundation
 - [x] [31 — Platform support in the runner](31-platform-support.md) · M
 
 Arch dev environment
-- [ ] [32 — pacman library and system step](32-pacman-and-system-step.md) · M
+- [x] [32 — pacman library and system step](32-pacman-and-system-step.md) · M
 - [ ] [33 — bootstrap.sh on Arch](33-bootstrap-arch.md) · M
 - [ ] [34 — Dotfiles and helper commands on Linux](34-dotfiles-linux.md) · S
 - [ ] [35 — Git, SSH, Neovim, AI and private steps on Linux](35-remaining-shared-steps-linux.md) · M

@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { apps, taps } from './data/apps.ts';
 import { defaults, type Default } from './data/defaults.ts';
+import { loadArch } from './data/manifest.ts';
 import { loadConfig } from './lib/config.ts';
 import { matches, writeArgs } from './lib/defaults.ts';
 import { plist } from './lib/launchd.ts';
+import { archName } from './lib/pkg.ts';
 import { parsePlan } from './lib/stow.ts';
 import { available, parse, select } from './plan.ts';
 import { steps } from './steps/index.ts';
@@ -37,7 +39,7 @@ test('macOS offers every step, in order', () => {
 });
 
 test('linux hides macOS steps and explains --only on them', () => {
-  const ids = ['private', 'dotfiles', 'git', 'nvim', 'ai'];
+  const ids = ['system', 'private', 'dotfiles', 'git', 'nvim', 'ai'];
   assert.deepEqual(available(steps, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.deepEqual(select(steps, { only: [], skip: ['apps'] }, ALL_ON, 'linux').map((s) => s.id), ids);
   assert.throws(() => select(steps, { only: ['apps'], skip: [] }, ALL_ON, 'linux'), /apps does not run on linux \(only on: darwin\)/);
@@ -64,6 +66,19 @@ test('step ids are unique', () => {
 test('apps: unique names, taps derived from tap-qualified names', () => {
   assert.equal(new Set(apps.map((a) => a.name)).size, apps.length);
   assert.deepEqual(taps('cask').sort(), ['mahi160/tbis']);
+});
+
+test('arch: Homebrew names map to Arch names', () => {
+  assert.equal(archName('gh'), 'github-cli');
+  assert.equal(archName('git'), 'git');
+  const listed = new Set(loadArch().pacman.map((p) => p.name));
+  for (const name of steps.flatMap((s) => s.requires ?? [])) assert.ok(listed.has(archName(name)), name);
+});
+
+test('arch: unique package names across pacman and AUR', () => {
+  const { pacman, aur } = loadArch();
+  const all = [...pacman, ...aur].map((p) => p.name);
+  assert.equal(new Set(all).size, all.length);
 });
 
 test('defaults: every domain/key/host combination appears once', () => {

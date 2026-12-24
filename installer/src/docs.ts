@@ -12,9 +12,10 @@ import { skills } from './data/skills.ts';
 import { writeArgs } from './lib/defaults.ts';
 import { FIELDS } from './lib/private.ts';
 import { HELP } from './plan.ts';
-import { steps } from './steps/index.ts';
+import { steps as allSteps } from './steps/index.ts';
 
 const REPO = resolve(import.meta.dirname, '../..');
+const steps = allSteps.filter((s) => !s.platforms || s.platforms.includes('darwin'));
 const WORDS: Record<number, string> = { 9: 'Nine', 10: 'Ten', 11: 'Eleven', 12: 'Twelve', 13: 'Thirteen' };
 const ONE_LINER = 'curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash';
 const GITHUB = 'https://github.com/mahi160/setthemacup';

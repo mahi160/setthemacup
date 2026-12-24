@@ -68,9 +68,9 @@ Usage: setup [options]
   -l, --list         show each step and whether it's done
       --sync         update the package/skill lists from what you installed or
                      removed by hand (runs daily; -n to preview)
-      --only a,b     run only these steps (Homebrew always runs)
+      --only a,b     run only these steps (Homebrew or system always runs)
       --skip a,b     run everything except these
   -h, --help         this help
 
-Steps: homebrew, cli, private, dotfiles, git, nvim, ai, extras, flowd, apps, macos
+Steps: system (Linux), homebrew, cli, private, dotfiles, git, nvim, ai, extras, flowd, apps, macos
 Details: https://mahi160.github.io/setthemacup/`;

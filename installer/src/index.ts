@@ -9,9 +9,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { styleText } from 'node:util';
-import { brewEnv, ensureFormulae, hasBrew, install } from './lib/brew.ts';
+import { brewEnv, hasBrew, install } from './lib/brew.ts';
 import { loadConfig, type Config } from './lib/config.ts';
 import { Logger } from './lib/log.ts';
+import { ensurePackages } from './lib/pkg.ts';
 import { PRIVATE_ENV, loadPrivateEnv } from './lib/private.ts';
 import { adoptSecretFile, checkSudoPassword, storeSecret, sudoWithoutPassword } from './lib/secrets.ts';
 import { Shell } from './lib/sh.ts';
@@ -24,6 +25,7 @@ const REPO = resolve(import.meta.dirname, '../..');
 const HOME = homedir();
 const MAC = process.platform === 'darwin';
 const PASSWORD = MAC ? 'Mac password' : 'password';
+const BASE = MAC ? 'Homebrew' : 'System packages';
 const DOCS_URL = 'https://mahi160.github.io/setthemacup/';
 
 const green = (s: string) => styleText('green', s);
@@ -240,7 +242,7 @@ async function main(): Promise<void> {
   if (!args.yes && !args.only.length && !args.skip.length) {
     p.note(
       [
-        'Homebrew, then the items you pick below. Everything is safe to re-run:',
+        `${BASE}, then the items you pick below. Everything is safe to re-run:`,
         'finished items are skipped, real files are backed up, never overwritten.',
         '',
         `Full details: ${DOCS_URL}`,
@@ -250,7 +252,7 @@ async function main(): Promise<void> {
     const optional = plan.filter((st) => !st.required);
     const picked = await ask(
       p.multiselect({
-        message: `Choose what to set up ${dim('(Homebrew always runs)')}`,
+        message: `Choose what to set up ${dim(`(${BASE} always runs)`)}`,
         options: optional.map((st) => ({ value: st.id, label: st.title, hint: `${st.summary}  ${BADGE[status.get(st.id)!.state](status.get(st.id)!.detail)}` })),
         initialValues: optional.map((st) => st.id),
         required: false,
@@ -271,7 +273,7 @@ async function main(): Promise<void> {
     failures = [];
     let error: string | undefined;
     try {
-      if (MAC && step.requires?.length && hasBrew()) await ensureFormulae(ctx, step.requires);
+      if (step.requires?.length && (!MAC || hasBrew())) await ensurePackages(ctx, step.requires);
       await step.run(ctx);
     } catch (err) {
       error = (err as Error).message.split('\n')[0];
@@ -289,9 +291,9 @@ async function main(): Promise<void> {
   const asking = plan.filter((st) => st.prepare);
   const skipRun = new Set<string>();
   if (asking.length) {
-    if (MAC && hasBrew()) {
-      await ensureFormulae(ctx, ['gh', 'git']);
-      await loginBrowser(ctx);
+    if (!MAC || hasBrew()) {
+      await ensurePackages(ctx, ['gh', 'git']);
+      if (MAC) await loginBrowser(ctx);
     }
     p.log.step(bold('Questions'));
     log.section('Questions');
