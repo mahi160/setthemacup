@@ -88,6 +88,8 @@ cd installer && pnpm test && pnpm typecheck
 
 ---
 
+**Machines stay on `main`.** `installer/src/pull.ts` runs every 15 minutes (LaunchAgent on macOS, systemd user timer on Linux) and only fast-forwards; commit and push by hand. `~/.setup` is live, so do branch work in a `git worktree`.
+
 ## Packages — `installer/src/data/*.json`
 
 ```json

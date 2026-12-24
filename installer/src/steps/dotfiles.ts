@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { hasSystemd, installTimer, timerInstalled } from '../lib/autopull.ts';
 import { exists, isSymlinkTo, link, readText } from '../lib/fs.ts';
 import { plan, stow, type StowOptions } from '../lib/stow.ts';
 import type { Ctx, Step } from '../types.ts';
@@ -43,6 +44,7 @@ export const dotfiles: Step = {
     `Links dotfiles/{${PACKAGES.map(([p]) => p).join(',')}} into $HOME with GNU stow (ghostty on macOS only)`,
     'Linux: also links the portable bin/ commands (dev, note, theme, tmux widgets, …) into ~/.local/bin; macOS links them in Extras',
     'Real files in the way are moved to ~/.setup-backup/<date>/ (paths kept), never overwritten',
+    'Linux: a systemd user timer fast-forwards this repo to GitHub main every 15 minutes (macOS: Extras)',
     `Creates the theme links (\`theme\` state in ~/.config/theme, default ${DEFAULT_THEME})`,
   ],
   requires: ['stow', 'git'],
@@ -60,6 +62,7 @@ export const dotfiles: Step = {
     if (!exists(join(ctx.home, '.config/theme'))) missing.push('theme');
     const unlinked = helpers(ctx, process.platform).filter((h) => !isSymlinkTo(localBin(ctx, h), join(ctx.repo, 'bin', h)));
     if (unlinked.length) missing.push(`${unlinked.length} helpers`);
+    if (process.platform === 'linux' && hasSystemd() && !timerInstalled(ctx)) missing.push('auto-update');
     if (!missing.length) return { state: 'done', detail: 'all linked' };
     return { state: missing.length > pkgs.length ? 'missing' : 'partial', detail: `to do: ${missing.join(', ')}` };
   },
@@ -94,6 +97,7 @@ export const dotfiles: Step = {
         const changed = helpers(ctx, 'linux').filter((h) => link(ctx, join(ctx.repo, 'bin', h), localBin(ctx, h)));
         return changed.length ? `linked ${changed.join(', ')}` : 'all linked';
       });
+      await ctx.task('Auto-update from GitHub', () => installTimer(ctx));
     }
   },
 

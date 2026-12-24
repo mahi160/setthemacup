@@ -94,3 +94,8 @@ export PI_CACHE_RETENTION=long
 
 # Work LAN CA from the private repo, so Node (pi MCP) trusts its hosts
 [[ -f "$HOME/.config/setthemacup/hub-ca.crt" ]] && export NODE_EXTRA_CA_CERTS="$HOME/.config/setthemacup/hub-ca.crt"
+
+# Written by installer/src/pull.ts when auto-update needs you; empty otherwise
+if [[ -s $HOME/.local/state/setthemacup/sync-status ]]; then
+  cat "$HOME/.local/state/setthemacup/sync-status"
+fi

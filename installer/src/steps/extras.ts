@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import * as autopull from '../lib/autopull.ts';
 import { BREW } from '../lib/brew.ts';
 import { exists, isSymlinkTo, link, remove } from '../lib/fs.ts';
 import type { Feature } from '../lib/config.ts';
@@ -22,7 +23,7 @@ export const isOn = (ctx: Ctx, helper: string) => {
   const feature = HELPER_FEATURE[helper];
   return !feature || ctx.config.features[feature];
 };
-const helpers = (ctx: Ctx) => allHelpers(ctx).filter((h) => isOn(ctx, h));
+export const helpers = (ctx: Ctx) => allHelpers(ctx).filter((h) => isOn(ctx, h));
 /** Links from an earlier run whose feature is now off */
 const staleHelpers = (ctx: Ctx) => allHelpers(ctx).filter((h) => !isOn(ctx, h) && isSymlinkTo(localBin(ctx, h), join(ctx.repo, 'bin', h)));
 const localBin = (ctx: Ctx, name: string) => join(ctx.home, '.local/bin', name);
@@ -57,6 +58,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 /** Weekly jobs; Sunday = 0 */
 const jobs = (ctx: Ctx): launchd.Agent[] => [
+  autopull.agent(ctx),
   {
     name: 'pi-prune',
     program: [join(ctx.repo, 'bin/pi-prune')],
@@ -99,6 +101,7 @@ export const extras: Step = {
     'features.piNotifyIcon: builds the pi notification icon',
     'One LaunchAgent per entry in smb (config.json), mounting on login via Finder + Keychain',
     'Menu bar app (login item): a shield with a FortiClient-style menu for `vpn` (status, connect or switch gateways, disconnect, regional sites panel, log); the cup keeps the Mac awake while Pi works and for 15 minutes after, with Always On and Always Off overrides',
+    'Every 15 minutes: fast-forwards this repo to GitHub main and links new files; never commits or pushes',
     'Weekly LaunchAgents: pi-prune, fnm multishell cleanup, brew/pnpm cache cleanup (replaces crontab)',
     'Daily `setup --sync`: anything you brew install, pnpm add -g or skills add by hand lands in the manifest (category Inbox); removals drop out; you get a notification and commit when ready',
   ],

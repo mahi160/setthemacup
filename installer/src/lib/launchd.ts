@@ -13,6 +13,8 @@ export interface Agent {
   restartOnCrash?: boolean;
   /** Weekly schedule; launchd runs missed jobs after the Mac wakes */
   weekly?: { weekday: number; hour: number; minute?: number };
+  /** Every N seconds */
+  everySeconds?: number;
   /** Daily schedule */
   daily?: { hour: number; minute?: number };
   log?: string;
@@ -46,6 +48,7 @@ export function plist(agent: Agent): string {
     const { hour, minute = 0 } = agent.daily;
     lines.push('  <key>StartCalendarInterval</key>', `  <dict><key>Hour</key><integer>${hour}</integer><key>Minute</key><integer>${minute}</integer></dict>`);
   }
+  if (agent.everySeconds) lines.push(`  <key>StartInterval</key><integer>${agent.everySeconds}</integer>`);
   if (agent.log) {
     lines.push(`  <key>StandardOutPath</key><string>${esc(agent.log)}</string>`);
     lines.push(`  <key>StandardErrorPath</key><string>${esc(agent.log)}</string>`);
