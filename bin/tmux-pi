@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Popup list of every pi running in tmux (prefix + /). pi's extensions/pi-tmux-status
+# records each pane's state; this script sorts, shows and jumps.
+#   tmux-pi <client> <pane>   picker for that client; <pane> is the one behind the popup
+#   tmux-pi list <pane>       rows: pane id, columns, session:window (tab separated)
+#   tmux-pi preview <pane>    that pane's screen
+#   tmux-pi live <pane>       that pane for real, inside the popup (C-a d leaves)
+set -euo pipefail
+
+rows() {
+  local here="$1" colors
+  # -u: without a UTF-8 locale tmux would replace the tabs and symbols.
+  colors="$(tmux -u display-message -p '#{@thm_warning} #{@thm_success} #{@thm_acc3} #{@thm_gray}')"
+
+  # A pane back at the shell has a stale status, and _peek-* sessions only borrow a
+  # window for the live view. rank: needs you, finished, working, idle.
+  tmux -u list-panes -a -f '#{&&:#{@pi_status},#{&&:#{!=:#{pane_current_command},zsh},#{?#{m:_peek-*,#{session_name}},0,1}}}' \
+    -F $'#{?#{==:#{@pi_status},ask},0,#{?#{==:#{@pi_status},working},2,#{?#{==:#{@pi_status},idle},3,1}}}\t#{@pi_since}\t#{pane_id}\t#{@pi_status}\t#{session_name}:#{window_name}\t#{@pi_title}' |
+    LC_ALL=C sort -t $'\t' -k1,1n -k2,2n |
+    awk -F '\t' -v here="$here" -v colors="$colors" -v now="$(date +%s)" '
+      function rgb(hex,    digits, i, n) {
+        digits = "0123456789abcdef"
+        for (i = 2; i <= 7; i += 2)
+          n = n ";" ((index(digits, tolower(substr(hex, i, 1))) - 1) * 16 + index(digits, tolower(substr(hex, i + 1, 1))) - 1)
+        return "\033[38;2" n "m"
+      }
+      function age(since,    s) {
+        if (since == "") return ""
+        s = now - since
+        if (s < 60) return s "s"
+        if (s < 3600) return int(s / 60) "m"
+        if (s < 86400) return int(s / 3600) "h"
+        return int(s / 86400) "d"
+      }
+      function fit(text, width) {
+        if (length(text) > width) return substr(text, 1, width - 1) "…"
+        return text sprintf("%*s", width - length(text), "")
+      }
+      BEGIN {
+        split(colors, c, " ")
+        gray = rgb(c[4]); reset = "\033[0m"
+        label["ask"] = "needs you"; label["done"] = "done"; label["error"] = "error"
+        label["working"] = "working"; label["idle"] = "idle"
+        color["ask"] = rgb(c[1]); color["done"] = rgb(c[2]); color["error"] = rgb(c[3])
+        color["working"] = gray; color["idle"] = gray
+        # Same shapes as the status bar dots: the current pane is a square.
+        dot["ask"] = "◐"; dot["done"] = dot["error"] = "◉"; dot["working"] = "▲"; dot["idle"] = "○"
+        square["ask"] = "◧"; square["done"] = square["error"] = "▣"; square["working"] = "■"; square["idle"] = "□"
+      }
+      {
+        status = $4; current = ($3 == here)
+        # The title comes last so a narrow popup cuts it, not the age.
+        printf "%s\t%s%s %s%s  %s  %s%3s%s  %s\t%s\n", $3, \
+          color[status], (current ? square[status] : dot[status]), fit(label[status], 9), reset, \
+          fit($5, 18), gray, age($2), reset, $6, $5
+      }'
+}
+
+# A temporary session links the pi's window and zooms its pane, so a nested client
+# shows only that pi. Zoom and active pane belong to the window, so put them back.
+live() {
+  pane="$1"
+  IFS=$'\t' read -r window zoomed location <<<"$(tmux -u display-message -p -t "$pane" \
+    $'#{window_id}\t#{window_zoomed_flag}\t#{session_name}:#{window_name}')"
+  [[ -n "$window" ]] || return 0 # the pane closed after the list was drawn
+  active="$(tmux display-message -p -t "$window" '#{pane_id}')"
+  peek="_peek-$$"
+  changed=false
+
+  trap restore EXIT
+  trap exit HUP INT TERM
+  index="$(tmux new-session -d -P -F '#{window_index}' -s "$peek" 'tail -f /dev/null')"
+  tmux link-window -k -s "$window" -t "$peek:$index"
+  tmux set-option -t "$peek:" status on
+  tmux set-option -t "$peek:" 'status-format[0]' "#[align=centre]${location//\#/##}  ·  C-a d: back to the list"
+  if [[ "$zoomed" != 1 || "$active" != "$pane" ]]; then
+    changed=true
+    [[ "$zoomed" != 1 ]] || tmux resize-pane -Z -t "$window"
+    tmux resize-pane -Z -t "$pane"
+  fi
+  env -u TMUX tmux -S "${TMUX%%,*}" attach-session -t "$peek"
+}
+
+restore() {
+  tmux kill-session -t "$peek" 2>/dev/null || true
+  [[ "$changed" == true ]] || return 0
+  [[ "$(tmux display-message -p -t "$window" '#{window_zoomed_flag}')" != 1 ]] || tmux resize-pane -Z -t "$window"
+  tmux select-pane -t "$active" 2>/dev/null || return 0
+  [[ "$zoomed" != 1 ]] || tmux resize-pane -Z -t "$active"
+}
+
+case "${1:-}" in
+  live)
+    live "${2:?}"
+    exit 0
+    ;;
+  list)
+    rows "${2:-}"
+    exit 0
+    ;;
+  preview)
+    # Drop blank lines at the bottom, or following the end can show nothing.
+    tmux -u capture-pane -ep -t "${2:?}" | awk '
+      { plain = $0; gsub(/\033\[[0-9;:]*m/, "", plain) }
+      plain ~ /^[[:space:]]*$/ { blank = blank $0 "\n"; next }
+      { printf "%s%s\n", blank, $0; blank = "" }'
+    exit 0
+    ;;
+esac
+
+client="${1:?usage: tmux-pi <client> <pane>}"
+here="${2:?usage: tmux-pi <client> <pane>}"
+script="$(printf '%q' "${BASH_SOURCE[0]}")"
+# fzf runs commands on /dev/tty, which tmux cannot attach to: hand over the real one,
+# read-write (<>) because tmux also draws through it.
+terminal="$(printf '%q' "$(tty)")"
+self="$script list $(printf '%q' "$here")"
+
+# A private directory: whoever can reach fzf's socket can run commands through it.
+dir="$(mktemp -d)"
+sock="$dir/fzf.sock"
+refresh=''
+cleanup() {
+  [[ -z "$refresh" ]] || kill "$refresh" 2>/dev/null || true
+  rm -rf -- "$dir"
+}
+trap cleanup EXIT
+
+while sleep 2; do
+  curl -s --max-time 1 --unix-socket "$sock" http://localhost -d "reload-sync($self)+refresh-preview" >/dev/null 2>&1 || true
+done &
+refresh=$!
+
+read -r fg blue warning gray darkgray <<<"$(tmux -u display-message -p '#{@thm_fg} #{@thm_blue} #{@thm_warning} #{@thm_gray} #{@thm_darkgray}')"
+colors="fg:$fg,fg+:$fg:bold,bg+:$darkgray,hl:$warning,hl+:$warning:bold,query:$fg,info:$gray"
+colors+=",border:$gray,label:$blue:bold,prompt:$blue,pointer:$blue,header:$gray"
+
+# Telescope-like: one box for search and results, preview on the right (below
+# when the preview would be under 60 columns). --info-command hides fzf's
+# tracking marker.
+# shellcheck disable=SC2016 # fzf's own shell expands the --info-command variables
+picked="$(rows "$here" | fzf --ansi --no-sort --layout=reverse --height=100% \
+  --delimiter=$'\t' --with-nth=2 --id-nth=1 --track --listen="$sock" \
+  --color="$colors" --highlight-line --pointer='❯' --gutter=' ' --no-scrollbar --no-hscroll \
+  --prompt='  ' --info=inline-right \
+  --info-command='echo "$FZF_MATCH_COUNT / $FZF_TOTAL_COUNT "' \
+  --list-border=rounded --list-label=' Pi ' \
+  --header='tab live · click/enter jump · esc close' \
+  --bind=left-click:accept \
+  --bind="tab:execute($script live {1} <>$terminal >&0)+reload-sync($self)+refresh-preview" \
+  --preview="$script preview {1}" \
+  --preview-window='right,55%,border-rounded,follow,<60(down,60%,border-rounded,follow)' \
+  --bind='focus:transform-preview-label:printf " %s " {3}' --bind=change:first)" || exit 0
+
+tmux switch-client -c "$client" -t "${picked%%$'\t'*}"
