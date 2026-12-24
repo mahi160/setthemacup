@@ -1,6 +1,6 @@
 # Arch test container and CI
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -16,5 +16,10 @@ A safe place to try the installer, and checks on every push.
 4. No secrets in the image or the workflow.
 
 ## Done when
-- [ ] `pnpm run test:arch` passes locally.
-- [ ] The workflow passes `actionlint`, or a note says it couldn't be run.
+- [x] `pnpm run test:arch` passes locally.
+- [x] The workflow passes `actionlint`, or a note says it couldn't be run.
+
+## Notes
+- onefetch 3.5.0 rejects `--disabled-fields license` (renamed `licenses`). `bin/tmux-git` no longer passes it, which works on 3.2.0 and 3.5.0.
+- The image and the macOS job set `SETTHEMACUP`, which the widget tests need.
+- The macOS job has not run yet; it first runs on GitHub.

@@ -56,7 +56,7 @@ fi
 if "$accessible" && ! "$fresh"; then
   if snapshot="$(
     timeout -k 1 3 onefetch . --output json --number-of-languages 10 --no-title \
-      --disabled-fields project description head pending version created dependencies authors last-change contributors url commits churn license 2>/dev/null |
+      --disabled-fields project description head pending version created dependencies authors last-change contributors url commits churn 2>/dev/null |
       timeout -k 1 3 "$node_bin" "$repo/installer/src/project-stats.ts"
   )"; then
     { IFS= read -r size && IFS= read -r icons && IFS= read -r lines; } <<< "$snapshot"
