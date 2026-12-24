@@ -117,9 +117,15 @@ export default function (pi: ExtensionAPI) {
 	const compactionNotices = new Set<string>();
 	// Subscription orca is pinned to; set on session start, changed only by Ctrl+L.
 	let orcaProvider = nextOrcaProvider(undefined);
+	// Models picked from CellPi, for this session only; /orca-model saves its own in orca.json.
+	const phonePicks = new Map<string, string>();
+	let phonePick: string | undefined;
+	pi.events.on("cellpi:model", (event) => {
+		phonePick = typeof event === "object" && event !== null && "ref" in event && typeof event.ref === "string" ? event.ref : undefined;
+	});
 
 	/** Commit the provider only after selecting its model successfully. */
-	async function pinMainModel(ctx: ExtensionContext, provider = orcaProvider, id = mainModels.get(provider)?.id): Promise<"changed" | "unchanged" | "failed"> {
+	async function pinMainModel(ctx: ExtensionContext, provider = orcaProvider, id = phonePicks.get(provider) ?? mainModels.get(provider)?.id): Promise<"changed" | "unchanged" | "failed"> {
 		const main = mainModels.get(provider);
 		const model = main && id && ctx.modelRegistry.find(main.provider, id);
 		if (!main || !model) {
@@ -257,8 +263,15 @@ export default function (pi: ExtensionAPI) {
 		pi.sendUserMessage("Continue where you left off.");
 	});
 
-	pi.on("model_select", async (_event, ctx) => {
+	pi.on("model_select", async (event, ctx) => {
 		if (pinning || !isOn()) return;
+		const picked = phonePick;
+		phonePick = undefined;
+		if (picked && event.model && picked === `${event.model.provider}/${event.model.id}` && mainModels.has(event.model.provider)) {
+			orcaProvider = event.model.provider;
+			phonePicks.set(orcaProvider, event.model.id);
+			return;
+		}
 		if (await pinMainModel(ctx) === "changed") {
 			ctx.ui.notify("orca is on: use Ctrl+L to switch orca subscription, /orca-model to change the model, or /orca to turn it off before changing models.", "warning");
 		}
@@ -352,6 +365,7 @@ export default function (pi: ExtensionAPI) {
 				const on = isOn();
 				if (on && await pinMainModel(ctx, orcaProvider, ORCA_MAIN_MODELS.get(orcaProvider)?.id) === "failed") return;
 				for (const [provider, main] of ORCA_MAIN_MODELS) mainModels.set(provider, { ...main });
+				phonePicks.clear();
 				try {
 					writeFileSync(MODELS_FILE, "{}\n");
 				} catch (error) {
@@ -393,6 +407,7 @@ export default function (pi: ExtensionAPI) {
 			if (!main) return;
 			if (isOn() && await pinMainModel(ctx, chosen.provider, chosen.id) === "failed") return;
 			main.id = chosen.id;
+			phonePicks.delete(chosen.provider);
 			const overrides: Record<string, string> = {};
 			for (const [provider, m] of mainModels) {
 				if (m.id !== ORCA_MAIN_MODELS.get(provider)?.id) overrides[provider] = m.id;
