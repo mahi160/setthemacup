@@ -1,6 +1,6 @@
 # Backups
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -18,5 +18,5 @@ It runs as the user, so files owned by containers (including AdGuard's config) a
 3. Allow this shell script as an exception in `AGENTS.md`.
 
 ## Done when
-- [ ] `shellcheck` passes.
-- [ ] A test in the container with a fake `docker` on PATH shows: containers restart after a tar failure, retention keeps 7, a root-only file is included.
+- [x] `shellcheck` passes.
+- [x] A test in the container with a fake `docker` on PATH shows: containers restart after a tar failure, retention keeps 7, a root-only file is included.

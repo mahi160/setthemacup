@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from './lib/config.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
+import { backupUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
+import { restore, restoreFailed } from './steps/restore.ts';
 import { cloneUrl, containerNames, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
 
@@ -198,4 +200,73 @@ test('stack: container names of the enabled profiles, and clone addresses', () =
   for (const repo of ['me/sharer', 'git@github.com:me/sharer.git', 'https://github.com/me/sharer.git']) {
     assert.equal(cloneUrl(repo), 'https://github.com/me/sharer.git');
   }
+});
+
+/** A config folder (absent unless made) and a backup folder holding `archives` */
+function restoreSetup(archives: string[], reply: (command: string) => { ok?: boolean; stdout?: string } = () => ({})) {
+  const root = mkdtempSync(join(tmpdir(), 'restore-'));
+  const configDir = join(root, 'config');
+  const backupDir = join(root, 'backups');
+  mkdirSync(backupDir);
+  for (const name of archives) writeFileSync(join(backupDir, name), '');
+  const listing = (c: string) => (c.includes('tar -tzPf') ? { stdout: './\n./app/db\n', ...reply(c) } : reply(c));
+  const fixture = fake(listing, { configDir, backupDir });
+  fixture.ctx.confirm = async () => true;
+  return { ...fixture, configDir, backupDir };
+}
+const extracted = (ran: string[]) => ran.filter((c) => c.includes(' -xzf ')).map((c) => /configs_[\w-]+\.tar\.gz/.exec(c)?.[0]);
+const ARCHIVES = ['configs_2026-01-01.tar.gz', 'configs_2026-01-02.tar.gz', 'configs_2026-01-03.tar.gz.partial'];
+
+test('restore: a missing or empty config folder gets the newest backup', async () => {
+  for (const make of [() => {}, (dir: string) => mkdirSync(join(dir, 'sftpgo'), { recursive: true })]) {
+    const { ctx, ran, failed, configDir } = restoreSetup(ARCHIVES);
+    make(configDir);
+    await restore.prepare!(ctx);
+    await restore.run(ctx);
+    assert.deepEqual(failed, []);
+    assert.deepEqual(extracted(ran), ['configs_2026-01-02.tar.gz']);
+    assert.ok(ran.some((c) => c.startsWith('sudo -A mv -T --no-copy ')));
+  }
+});
+
+test('restore: a config folder with files is not touched', async () => {
+  const { ctx, ran, configDir } = restoreSetup(ARCHIVES);
+  mkdirSync(join(configDir, 'app'), { recursive: true });
+  writeFileSync(join(configDir, 'app/db'), 'x');
+  assert.equal((await restore.check(ctx)).state, 'done');
+  await restore.run(ctx);
+  assert.deepEqual(ran, []);
+});
+
+test('restore: no backup means starting fresh', async () => {
+  const { ctx, ran, failed } = restoreSetup([]);
+  assert.equal((await restore.check(ctx)).state, 'done');
+  await restore.run(ctx);
+  assert.deepEqual([ran, failed, restoreFailed()], [[], [], false]);
+});
+
+test('restore: a corrupt or unsafe newest backup is skipped', async () => {
+  for (const bad of [{ ok: false }, { stdout: './\n../etc/passwd\n' }, { stdout: '/etc/passwd\n' }]) {
+    const { ctx, ran, warnings } = restoreSetup(ARCHIVES, (c) => (c.includes('tar -tzPf') && c.includes('01-02') ? bad : {}));
+    await restore.run(ctx);
+    assert.deepEqual(extracted(ran), ['configs_2026-01-01.tar.gz']);
+    assert.match(warnings.join(), /configs_2026-01-02.tar.gz (is corrupt|has absolute)/);
+  }
+});
+
+test('restore: a failure removes the staging folder and stops the stack step', async () => {
+  const { ctx, ran, failed } = restoreSetup(ARCHIVES, (c) => (c.includes(' -xzf ') ? { ok: false } : {}));
+  await restore.run(ctx);
+  assert.ok(restoreFailed());
+  assert.ok(ran.at(-1)!.startsWith('sudo -A rm -rf '));
+  assert.ok(!ran.some((c) => c.includes(' mv ')));
+  await stack.run(ctx);
+  assert.match(failed.join(), /the restore failed/);
+  assert.ok(!startsStack(ran));
+});
+
+test('backup: the service runs the root-owned copy with literal arguments', () => {
+  const { ctx } = fake(undefined, { configDir: '/srv/a b/$x%y', dataDir: '/mnt/data' });
+  const service = backupUnits(ctx)['setthemacup-backup.service']!;
+  assert.ok(service.includes('ExecStart=/usr/local/lib/setthemacup/backup.sh "/srv/a b/$$x%%y" "/mnt/data/Backup/homelab" "/mnt/data" ""\n'));
 });

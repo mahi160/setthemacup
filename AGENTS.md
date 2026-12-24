@@ -243,7 +243,7 @@ cd installer && pnpm test && pnpm typecheck
 
 - **No starship, zoxide, atuin** — the prompt is the OMZ theme, `z` is the OMZ plugin, history is fzf Ctrl-R
 - **No TPM** — tmux is fully native; status bar uses `~/.local/bin/` scripts
-- **No shell setup scripts** — setup logic lives in `installer/` (TypeScript); `bootstrap.sh` is the only shell entry point
+- **No shell setup scripts** — setup logic lives in `installer/` (TypeScript); `bootstrap.sh` is the only shell entry point. One exception: `server/backup.sh`, which a root service runs from a root-owned copy installed by the Backups step
 - **No hardcoded `/Users/mahi`** anywhere
 - **No private data in the repo** (it is public): emails, names, work hosts/repos/URLs, LAN IPs, notes vault names, private repo names. They go in the private repo `<login>/setthemacup-private`, cloned to `~/.config/setthemacup` (`private.env`, `vpn-gateways`, `local.zsh` → `~/.config/zsh/local.zsh`, `work-mcp.json`). Template: `private.env.example`. The daily sync commits and pushes it
 - **No `prefix2 none`** in tmux — invalid key, silently errors

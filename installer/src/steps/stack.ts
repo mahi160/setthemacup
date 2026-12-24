@@ -7,6 +7,7 @@ import { pushPrivate } from '../lib/sync.ts';
 import type { Ctx, Step } from '../types.ts';
 import { missingDirs, mountedUuid } from './disk.ts';
 import { PRIVATE_DIR, git } from './private.ts';
+import { restoreFailed } from './restore.ts';
 
 const PROJECT = 'homelab-stack';
 const SYSCTL = '/etc/sysctl.d/99-setthemacup.conf';
@@ -89,6 +90,7 @@ function refuse(ctx: Ctx, problem: string): void {
 async function checkData(ctx: Ctx): Promise<void> {
   const { dataDisk, dataDir, configDir } = ctx.config.server;
   const paths = serverPaths(ctx.config);
+  if (restoreFailed()) throw new Error('the restore failed; fix it, or start fresh with `setup --skip restore`');
   const relative = [dataDir, configDir, ...Object.values(paths)].find((d) => !isAbsolute(d));
   if (relative) throw new Error(`server folders must be absolute or ~/ paths: ${relative}`);
   if (dataDisk && (await mountedUuid(ctx, dataDir))?.toLowerCase() !== dataDisk.toLowerCase()) {
@@ -199,11 +201,11 @@ async function configFolders(ctx: Ctx, enabled: string[]): Promise<string> {
 }
 
 /** A root-owned generated file; returns whether it had to be written */
-async function rootFile(ctx: Ctx, path: string, content: string): Promise<boolean> {
+export async function rootFile(ctx: Ctx, path: string, content: string, mode = '644'): Promise<boolean> {
   if (readText(path) === content) return false;
   await ctx.sh.run('sudo', ['-A', 'mkdir', '-p', dirname(path)]);
   await ctx.sh.run('sudo', ['-A', 'dd', `of=${path}`, 'status=none'], { input: content });
-  await ctx.sh.run('sudo', ['-A', 'chmod', '644', path]);
+  await ctx.sh.run('sudo', ['-A', 'chmod', mode, path]);
   return true;
 }
 

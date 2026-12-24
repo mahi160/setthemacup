@@ -1,6 +1,6 @@
 # Restore
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -13,5 +13,5 @@
 3. Verify the archive (`tar -tzf`) first; if it is corrupt, try the next one and warn.
 
 ## Done when
-- [ ] Tests: empty, non-empty, no backup, corrupt newest.
-- [ ] In the container, backup then restore reproduces files and owners.
+- [x] Tests: empty, non-empty, no backup, corrupt newest.
+- [x] In the container, backup then restore reproduces files and owners.
