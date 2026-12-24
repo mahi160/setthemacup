@@ -16,18 +16,31 @@ import { PAM_REATTACH, sudoLocal } from './steps/macos.ts';
 const ALL_ON = { flowd: true, vpn: true, pokemon: true, display: true, piNotifyIcon: true, claudeTmux: true };
 
 test('select keeps registry order and always includes required steps', () => {
-  assert.deepEqual(select(steps, { only: ['macos', 'dotfiles'], skip: [] }, ALL_ON).map((s) => s.id), ['homebrew', 'dotfiles', 'macos']);
-  assert.ok(!select(steps, { only: [], skip: ['apps'] }, ALL_ON).some((s) => s.id === 'apps'));
-  assert.throws(() => select(steps, { only: ['nope'], skip: [] }, ALL_ON), /unknown step: nope/);
+  assert.deepEqual(select(steps, { only: ['macos', 'dotfiles'], skip: [] }, ALL_ON, 'darwin').map((s) => s.id), ['homebrew', 'dotfiles', 'macos']);
+  assert.ok(!select(steps, { only: [], skip: ['apps'] }, ALL_ON, 'darwin').some((s) => s.id === 'apps'));
+  assert.throws(() => select(steps, { only: ['nope'], skip: [] }, ALL_ON, 'darwin'), /unknown step: nope/);
 });
 
 test('select hides steps of disabled features and explains --only on them', () => {
   const off = { ...ALL_ON, flowd: false };
-  assert.ok(!available(steps, off).some((s) => s.id === 'flowd'));
-  assert.ok(!select(steps, { only: [], skip: [] }, off).some((s) => s.id === 'flowd'));
-  assert.ok(select(steps, { only: [], skip: [] }, ALL_ON).some((s) => s.id === 'flowd'));
-  assert.throws(() => select(steps, { only: ['flowd'], skip: [] }, off), /flowd is off: set features\.flowd to true/);
-  assert.doesNotThrow(() => select(steps, { only: [], skip: ['flowd'] }, off));
+  assert.ok(!available(steps, off, 'darwin').some((s) => s.id === 'flowd'));
+  assert.ok(!select(steps, { only: [], skip: [] }, off, 'darwin').some((s) => s.id === 'flowd'));
+  assert.ok(select(steps, { only: [], skip: [] }, ALL_ON, 'darwin').some((s) => s.id === 'flowd'));
+  assert.throws(() => select(steps, { only: ['flowd'], skip: [] }, off, 'darwin'), /flowd is off: set features\.flowd to true/);
+  assert.doesNotThrow(() => select(steps, { only: [], skip: ['flowd'] }, off, 'darwin'));
+});
+
+test('macOS offers every step, in order', () => {
+  const ids = ['homebrew', 'cli', 'private', 'dotfiles', 'git', 'nvim', 'ai', 'extras', 'flowd', 'apps', 'macos'];
+  assert.deepEqual(available(steps, ALL_ON, 'darwin').map((s) => s.id), ids);
+  assert.deepEqual(select(steps, { only: [], skip: [] }, ALL_ON, 'darwin').map((s) => s.id), ids);
+});
+
+test('linux hides macOS steps and explains --only on them', () => {
+  const ids = ['private', 'dotfiles', 'git', 'nvim', 'ai'];
+  assert.deepEqual(available(steps, ALL_ON, 'linux').map((s) => s.id), ids);
+  assert.deepEqual(select(steps, { only: [], skip: ['apps'] }, ALL_ON, 'linux').map((s) => s.id), ids);
+  assert.throws(() => select(steps, { only: ['apps'], skip: [] }, ALL_ON, 'linux'), /apps does not run on linux \(only on: darwin\)/);
 });
 
 test('parse reads flags and comma lists', () => {

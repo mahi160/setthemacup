@@ -90,6 +90,7 @@ const jobs = (ctx: Ctx): launchd.Agent[] => [
 
 export const extras: Step = {
   id: 'extras',
+  platforms: ['darwin'],
   title: 'Extras',
   summary: 'Helper commands, scheduled cleanup jobs; optional: Pokemon background, pi icon, SMB auto-mount',
   details: [

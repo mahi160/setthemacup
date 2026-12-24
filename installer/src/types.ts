@@ -44,6 +44,8 @@ export interface Step {
   details: string[];
   /** Only offered when this feature is on in config.json */
   feature?: Feature;
+  /** Only offered on these platforms; absent means all */
+  platforms?: NodeJS.Platform[];
   /** Always runs; a failure aborts the whole run */
   required?: boolean;
   /** Homebrew formulae this step needs, installed even if CLI tools is unchecked */

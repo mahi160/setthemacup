@@ -68,6 +68,7 @@ ${privateEnabled ? `private_journal_command: ${JSON.stringify([join(ctx.repo, 'b
 
 export const flowd: Step = {
   id: 'flowd',
+  platforms: ['darwin'],
   title: 'flowd',
   feature: 'flowd',
   summary: 'Coding-time tracker: install fw, restore the journal, AI summaries with Haiku',

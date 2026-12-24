@@ -1,6 +1,6 @@
 # Platform support in the runner
 
-- **Status:** open
+- **Status:** done
 - **Owner:** agent
 - **Size:** M
 - **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
@@ -19,6 +19,6 @@
 6. Add the dry-run line to `test:arch`.
 
 ## Done when
-- [ ] Tests cover filtering for both platforms.
-- [ ] macOS step list and order are unchanged (asserted by a test).
-- [ ] `pnpm run test:arch` dry run completes and lists no macOS step.
+- [x] Tests cover filtering for both platforms.
+- [x] macOS step list and order are unchanged (asserted by a test).
+- [x] `pnpm run test:arch` dry run completes and lists no macOS step.

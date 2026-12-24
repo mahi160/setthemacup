@@ -20,6 +20,7 @@ function packages(id: string, title: string, kind: AppKind, summary: string): St
   return {
     id,
     title,
+    platforms: ['darwin'],
     summary,
     details: [
       `Installs ${list.length} ${kind === 'cask' ? 'casks' : 'formulae'} from installer/src/data/apps.json in one batched \`brew install\``,

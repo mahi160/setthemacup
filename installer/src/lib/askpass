@@ -11,6 +11,8 @@ if [[ -n "${SETTHEMACUP_SECRET_FILE:-}" && -r "$SETTHEMACUP_SECRET_FILE" ]]; the
   cat "$SETTHEMACUP_SECRET_FILE"
   exit 0
 fi
+# No native dialog on Linux
+[[ "$OSTYPE" == linux* ]] && exit 1
 export SETTHEMACUP_ASKPASS_PROMPT="${SETTHEMACUP_ASKPASS_PROMPT:-An installer step needs your password (for example a .pkg app install).}"
 export SETTHEMACUP_ASKPASS_TITLE="${SETTHEMACUP_ASKPASS_TITLE:-setthemacup}"
 osascript \

@@ -47,6 +47,7 @@ async function spotlightHotkeyOff(ctx: Ctx): Promise<boolean> {
 
 export const macos: Step = {
   id: 'macos',
+  platforms: ['darwin'],
   title: 'macOS settings',
   summary: `${defaults.length} system defaults (Dock, Finder, keyboard, trackpad, …), Caps Lock → Control, display scaling`,
   details: [

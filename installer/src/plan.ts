@@ -39,14 +39,19 @@ export function parse(argv: string[]): Args {
   };
 }
 
-/** Steps this config offers: those of disabled features are hidden. */
-export const available = (steps: Step[], features: Config['features']) => steps.filter((s) => !s.feature || features[s.feature]);
+const onPlatform = (s: Step, platform: NodeJS.Platform) => !s.platforms || s.platforms.includes(platform);
 
-/** Steps to run, in registry order. Required steps always run. Throws on unknown or disabled ids. */
-export function select(all: Step[], { only, skip }: Pick<Args, 'only' | 'skip'>, features: Config['features']): Step[] {
+/** Steps this config and platform offer: those of disabled features and other platforms are hidden. */
+export const available = (steps: Step[], features: Config['features'], platform: NodeJS.Platform) =>
+  steps.filter((s) => onPlatform(s, platform) && (!s.feature || features[s.feature]));
+
+/** Steps to run, in registry order. Required steps always run. Throws on unknown, disabled or wrong-platform ids. */
+export function select(all: Step[], { only, skip }: Pick<Args, 'only' | 'skip'>, features: Config['features'], platform: NodeJS.Platform): Step[] {
+  const wrong = all.find((s) => only.includes(s.id) && !onPlatform(s, platform));
+  if (wrong) throw new Error(`${wrong.id} does not run on ${platform} (only on: ${wrong.platforms!.join(', ')})`);
   const off = all.find((s) => s.feature && !features[s.feature] && only.includes(s.id));
   if (off) throw new Error(`${off.id} is off: set features.${off.feature} to true in config.json`);
-  const steps = available(all, features);
+  const steps = available(all, features, platform);
   const known = new Set(steps.map((s) => s.id));
   // Skipping a hidden step is a no-op, not an error
   const unknown = [...only, ...skip].filter((id) => !known.has(id) && !all.some((s) => s.id === id));

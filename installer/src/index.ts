@@ -13,7 +13,7 @@ import { brewEnv, ensureFormulae, hasBrew, install } from './lib/brew.ts';
 import { loadConfig, type Config } from './lib/config.ts';
 import { Logger } from './lib/log.ts';
 import { PRIVATE_ENV, loadPrivateEnv } from './lib/private.ts';
-import { adoptSecretFile, checkSudoPassword, storeSecret } from './lib/secrets.ts';
+import { adoptSecretFile, checkSudoPassword, storeSecret, sudoWithoutPassword } from './lib/secrets.ts';
 import { Shell } from './lib/sh.ts';
 import { pushPrivate, sync } from './lib/sync.ts';
 import { HELP, available, parse, select, type Args } from './plan.ts';
@@ -22,6 +22,8 @@ import type { Ctx, State, Status, Step } from './types.ts';
 
 const REPO = resolve(import.meta.dirname, '../..');
 const HOME = homedir();
+const MAC = process.platform === 'darwin';
+const PASSWORD = MAC ? 'Mac password' : 'password';
 const DOCS_URL = 'https://mahi160.github.io/setthemacup/';
 
 const green = (s: string) => styleText('green', s);
@@ -42,11 +44,11 @@ function setupPath(): void {
   // sudo prompts from child processes (cask .pkg installers) become a native dialog
   // instead of a terminal prompt hidden behind the spinner
   process.env.SUDO_ASKPASS = join(REPO, 'installer/src/lib/askpass');
-  process.env.PNPM_HOME ??= join(HOME, 'Library/pnpm');
+  process.env.PNPM_HOME ??= join(HOME, MAC ? 'Library/pnpm' : '.local/share/pnpm');
   const dirs = [join(HOME, '.local/bin'), join(process.env.PNPM_HOME, 'bin'), join(HOME, '.local/share/fnm/aliases/default/bin'), join(HOME, '.local/share/fnm'), dirname(process.execPath)];
   const path = (process.env.PATH ?? '/usr/bin:/bin').split(':');
   process.env.PATH = [...dirs.filter((d) => !path.includes(d)), ...path].join(':');
-  if (hasBrew()) brewEnv();
+  if (MAC && hasBrew()) brewEnv();
 }
 
 function bail(message = 'Cancelled.'): never {
@@ -90,6 +92,16 @@ async function runSync(sh: Shell, dryRun: boolean): Promise<void> {
   if (!notifier.ok) await sh.capture('osascript', ['-e', `display notification ${JSON.stringify(message)} with title "setthemacup"`]);
 }
 
+/** Keep the sudo ticket fresh; -A answers through askpass, so this never waits on a prompt */
+function keepSudoFresh(): void {
+  let refreshing = false;
+  setInterval(() => {
+    if (refreshing) return;
+    refreshing = true;
+    spawn('sudo', ['-A', '-v'], { stdio: 'ignore' }).on('close', () => (refreshing = false));
+  }, 50_000).unref();
+}
+
 /**
  * Ask for the Mac password once and keep it for this run (lib/secrets.ts), so sudo prompts
  * later on (Homebrew, .pkg installs, nvram) are answered by lib/askpass without you.
@@ -97,10 +109,14 @@ async function runSync(sh: Shell, dryRun: boolean): Promise<void> {
 async function acquireSudo(): Promise<void> {
   let file = adoptSecretFile(process.env.SETTHEMACUP_SECRET_FILE);
   if (file && !checkSudoPassword(readFileSync(file, 'utf8').trimEnd())) file = undefined;
+  // Linux only (containers, CI, NOPASSWD): nothing to ask when sudo already works
+  if (!file && !MAC && sudoWithoutPassword()) return keepSudoFresh();
   for (let tries = 0; !file && tries < 3; tries++) {
     const password = await ask(
       p.password({
-        message: tries ? 'That password did not work. Your Mac password:' : 'Your Mac password (used for installs and system settings, kept only for this run)',
+        message: tries
+          ? `That password did not work. Your ${PASSWORD}:`
+          : `Your ${PASSWORD} (used for installs and system settings, kept only for this run)`,
         validate: (v) => (v ? undefined : 'Required'),
       }),
     );
@@ -108,13 +124,7 @@ async function acquireSudo(): Promise<void> {
   }
   if (!file) bail('Could not verify your password.');
   process.env.SETTHEMACUP_SECRET_FILE = file;
-  // Keep the sudo ticket fresh; -A answers through askpass, so this never waits on a prompt
-  let refreshing = false;
-  setInterval(() => {
-    if (refreshing) return;
-    refreshing = true;
-    spawn('sudo', ['-A', '-v'], { stdio: 'ignore' }).on('close', () => (refreshing = false));
-  }, 50_000).unref();
+  keepSudoFresh();
 }
 
 /** GitHub logins (gh auth login --web) open in Brave, never Safari: install it before the questions. */
@@ -139,19 +149,22 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   if (args.help) return console.log(HELP);
-  if (process.platform !== 'darwin') bail('setthemacup only supports macOS.');
+  if (!MAC && !(process.platform === 'linux' && existsSync('/etc/arch-release'))) bail('setthemacup only supports macOS and Arch Linux.');
 
   setupPath();
   const log = new Logger(join(REPO, 'logs'));
   const sh = new Shell(log, args.dryRun);
 
-  if (args.sync) return runSync(sh, args.dryRun);
+  if (args.sync) {
+    if (!MAC) bail('setup --sync only supports macOS.');
+    return runSync(sh, args.dryRun);
+  }
 
   p.intro(`${bold(' setthemacup ')}${args.dryRun ? yellow(' dry run — nothing will change') : ''}`);
 
   const env = privateEnv(args);
   const config = settings();
-  const steps = available(allSteps, config.features);
+  const steps = available(allSteps, config.features, process.platform);
   let failures: string[] = [];
   const ctx: Ctx = {
     repo: REPO,
@@ -220,7 +233,7 @@ async function main(): Promise<void> {
 
   let plan: Step[];
   try {
-    plan = select(allSteps, args, config.features);
+    plan = select(allSteps, args, config.features, process.platform);
   } catch (err) {
     bail((err as Error).message);
   }
@@ -248,7 +261,7 @@ async function main(): Promise<void> {
 
   // ── Questions first: everything that needs a person, then the rest runs on its own ──
   const restartWhenDone =
-    !args.yes && !args.dryRun && plan.some((st) => st.id === 'macos') && (await ctx.confirm('Restart automatically when everything is done?', false));
+    MAC && !args.yes && !args.dryRun && plan.some((st) => st.id === 'macos') && (await ctx.confirm('Restart automatically when everything is done?', false));
   if (!args.dryRun) await acquireSudo();
 
   const outcomes: Outcome[] = [];
@@ -258,7 +271,7 @@ async function main(): Promise<void> {
     failures = [];
     let error: string | undefined;
     try {
-      if (step.requires?.length && hasBrew()) await ensureFormulae(ctx, step.requires);
+      if (MAC && step.requires?.length && hasBrew()) await ensureFormulae(ctx, step.requires);
       await step.run(ctx);
     } catch (err) {
       error = (err as Error).message.split('\n')[0];
@@ -276,7 +289,7 @@ async function main(): Promise<void> {
   const asking = plan.filter((st) => st.prepare);
   const skipRun = new Set<string>();
   if (asking.length) {
-    if (hasBrew()) {
+    if (MAC && hasBrew()) {
       await ensureFormulae(ctx, ['gh', 'git']);
       await loginBrowser(ctx);
     }

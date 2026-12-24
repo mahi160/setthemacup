@@ -12,7 +12,7 @@
     "docs": "node src/docs.ts",
     "typecheck": "tsc",
     "test": "node --test 'src/**/*.test.ts'",
-    "test:arch": "bash -c 'set -o pipefail; cd .. && git ls-files -coz --exclude-standard | tar --null -T - -c | docker build -t setthemacup-test -f installer/test/arch.Dockerfile -' && docker run --rm setthemacup-test sh -c 'pnpm typecheck && pnpm test'"
+    "test:arch": "bash -c 'set -o pipefail; cd .. && git ls-files -coz --exclude-standard | tar --null -T - -c | docker build -t setthemacup-test -f installer/test/arch.Dockerfile -' && docker run --rm setthemacup-test sh -c 'pnpm typecheck && pnpm test && timeout 120 node src/index.ts --dry-run --yes </dev/null'"
   },
   "dependencies": {
     "@clack/prompts": "1.8.1"

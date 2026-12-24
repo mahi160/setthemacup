@@ -7,6 +7,7 @@ const SHELLENV = `eval "$(${BREW} shellenv)"`;
 
 export const homebrew: Step = {
   id: 'homebrew',
+  platforms: ['darwin'],
   title: 'Homebrew',
   summary: 'Package manager everything else installs with',
   details: [

@@ -44,6 +44,9 @@ export function checkSudoPassword(password: string): boolean {
   return spawnSync('sudo', ['-S', '-v'], { input: `${password}\n`, stdio: ['pipe', 'ignore', 'ignore'] }).status === 0;
 }
 
+/** Does sudo work without asking (NOPASSWD or a live ticket)? */
+export const sudoWithoutPassword = (): boolean => spawnSync('sudo', ['-n', 'true'], { stdio: 'ignore' }).status === 0;
+
 /**
  * The password file bootstrap.sh created (it needed sudo for Xcode CLT). Taken over so
  * it's deleted with everything else when this run ends.
