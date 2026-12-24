@@ -9,8 +9,10 @@ import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { backup, backupUnits, offsiteUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
 import { monitor } from './steps/monitor.ts';
+import { syncPlugins } from './steps/neovim.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
-import { cloneUrl, containerNames, stack } from './steps/stack.ts';
+import { rebootNeeded } from './steps/system.ts';
+import { cloneUrl, containerNames, retryThrottled, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
 
 const UUID = '0b1c2d3e-0000-4000-8000-000000000001';
@@ -56,6 +58,15 @@ test('keys: only whole keys without options count', () => {
   }
 });
 
+test("kernel: a reboot is needed only when the running kernel's modules are gone", () => {
+  const modules = mkdtempSync(join(tmpdir(), 'modules-'));
+  mkdirSync(join(modules, '6.1.2-arch1-1'));
+  assert.ok(!rebootNeeded('6.1.2-arch1-1', modules));
+  assert.ok(rebootNeeded('6.1.1-arch1-1', modules));
+  // A container has no modules at all
+  assert.ok(!rebootNeeded('6.1.1-arch1-1', join(modules, 'absent')));
+});
+
 test('funnel: found in the background and foreground config', () => {
   assert.ok(funnelOn({ AllowFunnel: { 'h:443': true } }));
   assert.ok(funnelOn({ Foreground: { x: { AllowFunnel: { 'h:443': true } } } }));
@@ -98,7 +109,7 @@ function fake(reply: (command: string) => { ok?: boolean; stdout?: string } = ()
   return { ctx, ran, warnings, failed, keys, seed };
 }
 
-const touchesSshd = (ran: string[]) => ran.some((c) => c.includes('50-keys-only') || c.includes('reload'));
+const touchesSshd = (ran: string[]) => ran.some((c) => c.includes('00-keys-only') || c.includes('reload'));
 // OpenSSH 10 prints CamelCase, older versions lowercase
 const SSHD_T = 'PasswordAuthentication no\nPubkeyAuthentication yes\nAuthorizedKeysFile .ssh/authorized_keys\nauthenticationmethods any\n';
 const github = (body: string, ok = true) => (command: string) =>
@@ -124,7 +135,7 @@ test("access: this machine's own key is not enough", async () => {
 test('access: keys come from the logged-in GitHub account only, never from a config name', async () => {
   const { ctx, ran, keys } = fake((c) => (c.startsWith('gh api user') ? { ok: false } : c.startsWith('curl') ? { stdout: `${key(1)}\n` } : {}));
   await access.run(ctx);
-  assert.ok(!ran.some((c) => c.startsWith('curl') || c.includes('50-keys-only')), ran.join('\n'));
+  assert.ok(!ran.some((c) => c.startsWith('curl') || c.includes('00-keys-only')), ran.join('\n'));
   assert.ok(!existsSync(keys));
 });
 
@@ -149,7 +160,7 @@ test('access: a failing sshd -t or an ineffective drop-in is removed, without a 
     const { ctx, ran, failed } = fake(reply);
     await access.run(ctx);
     assert.equal(failed.length, 1);
-    assert.ok(ran.some((c) => c === 'sudo -A rm -f /etc/ssh/sshd_config.d/50-keys-only.conf'));
+    assert.ok(ran.some((c) => c === 'sudo -A rm -f /etc/ssh/sshd_config.d/00-keys-only.conf'));
     assert.ok(!ran.some((c) => c.includes('reload')));
   }
 });
@@ -219,6 +230,38 @@ test('stack: container names of the enabled profiles, and clone addresses', () =
   assert.deepEqual(containerNames(compose, ['books', 'sharer']), ['calibre', 'calibre-web', 'sharer']);
   for (const repo of ['me/sharer', 'git@github.com:me/sharer.git', 'https://github.com/me/sharer.git']) {
     assert.equal(cloneUrl(repo), 'https://github.com/me/sharer.git');
+  }
+});
+
+test('stack: a throttled pull is retried, a few times only; other failures are not', async () => {
+  const run = async (failures: string[]) => {
+    let calls = 0;
+    const ok = await retryThrottled(async () => {
+      const message = failures[calls++];
+      if (message) throw new Error(message);
+    }).then(() => true, () => false);
+    return [ok, calls];
+  };
+  const throttled = 'error from registry: retry-after: 157.058µs, allowed: 44000/minute';
+  assert.deepEqual(await run([]), [true, 1]);
+  assert.deepEqual(await run([throttled, 'toomanyrequests: slow down']), [true, 3]);
+  assert.deepEqual(await run([throttled, throttled, throttled]), [false, 3]);
+  assert.deepEqual(await run(['port is already allocated']), [false, 1]);
+});
+
+test('nvim: linux keeps the committed lockfile, macOS updates it', async () => {
+  for (const [platform, commands, lock] of [['linux', ['install', 'restore'], 'committed'], ['darwin', ['sync'], 'rewritten']] as const) {
+    let file = '';
+    const { ctx, ran } = fake((c) => {
+      if (/Lazy! (install|sync)/.test(c)) writeFileSync(file, 'rewritten');
+      return {};
+    });
+    mkdirSync(join(ctx.home, '.config/nvim'), { recursive: true });
+    file = join(ctx.home, '.config/nvim/lazy-lock.json');
+    writeFileSync(file, 'committed');
+    await syncPlugins(ctx, platform, () => {});
+    assert.deepEqual(ran, commands.map((command) => `nvim --headless +Lazy! ${command} +qa`));
+    assert.equal(readFileSync(file, 'utf8'), lock);
   }
 });
 

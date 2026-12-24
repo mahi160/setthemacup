@@ -312,7 +312,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Neovim <code class="step-id">--only nvim</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">LazyVim plugins synced headlessly</p>
-          <ul><li>Runs <code>nvim --headless &quot;+Lazy! sync&quot;</code> then <code>&quot;+Lazy! clean&quot;</code> against the stowed LazyVim config</li><li>Mason installs language servers on first interactive start</li></ul>
+          <ul><li>Runs <code>nvim --headless &quot;+Lazy! sync&quot;</code> then <code>&quot;+Lazy! clean&quot;</code> against the stowed LazyVim config</li><li>On Linux, installs the versions in <code>lazy-lock.json</code> instead of updating them</li><li>Mason installs language servers on first interactive start</li></ul>
           <p class="needs">Pulls in <span><code>neovim</code> <code>git</code> <code>ripgrep</code> <code>fd</code> <code>tree-sitter-cli</code></span></p>
         </div>
       </li>

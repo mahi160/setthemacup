@@ -21,7 +21,7 @@ if grep -E '\[dry-run\] .*(\bbrew\b|osascript|launchctl|defaults |--apple-)' ../
   echo 'dry run: planned a macOS command' >&2
   exit 1
 fi
-for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale up' 'of=/etc/ssh/sshd_config.d/50-keys-only.conf' 'sshd -t' 'systemctl reload sshd' 'tailscale serve --bg 8080' \
+for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale up' 'of=/etc/ssh/sshd_config.d/00-keys-only.conf' 'sshd -t' 'systemctl reload sshd' 'tailscale serve --bg 8080' \
   'systemctl enable --now docker' 'usermod -aG docker' 'clone --progress https://github.com/example/sharer.git' 'sysctl -q -p' \
   'sudo -A docker compose -p homelab-stack --env-file ' 'up -d --build' 'systemctl enable --now setthemacup-docker-prune.timer' \
   'of=/usr/local/lib/setthemacup/backup.sh' 'systemctl enable --now setthemacup-backup.timer' \

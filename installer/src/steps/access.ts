@@ -5,7 +5,8 @@ import { exists, plural, readText, writeFile } from '../lib/fs.ts';
 import { serverProfiles } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
 
-const DROPIN = '/etc/ssh/sshd_config.d/50-keys-only.conf';
+/** sshd takes the first value it reads: this must sort before other drop-ins (cloud-init's 50-) */
+const DROPIN = '/etc/ssh/sshd_config.d/00-keys-only.conf';
 const KEYS_ONLY = '# Written by setthemacup\nPasswordAuthentication no\nPermitRootLogin no\n';
 const PORT = '8080';
 

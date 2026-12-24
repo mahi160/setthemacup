@@ -1,4 +1,6 @@
-import { userInfo } from 'node:os';
+import { existsSync } from 'node:fs';
+import { release, userInfo } from 'node:os';
+import { join } from 'node:path';
 import { pnpmGlobals } from '../data/apps.ts';
 import { loadArch } from '../data/manifest.ts';
 import * as pacman from '../lib/pacman.ts';
@@ -17,6 +19,9 @@ async function zshIsLoginShell(sh: Shell): Promise<boolean> {
   const r = await sh.capture('getent', ['passwd', userInfo().username]);
   return r.stdout.trim().endsWith('/zsh');
 }
+
+/** A kernel upgrade removes the running kernel's modules: what is not loaded yet (Docker's firewall) fails until a reboot */
+export const rebootNeeded = (running = release(), modules = '/usr/lib/modules') => existsSync(modules) && !existsSync(join(modules, running));
 
 export const system: Step = {
   id: 'system',
@@ -66,5 +71,16 @@ export const system: Step = {
       // Through sudo: chsh asks for the password when run as the user
       await ctx.sh.run('sudo', ['-A', 'chsh', '-s', ZSH, userInfo().username]);
     });
+    // After the installs, so the next run has nothing left to download
+    if (!ctx.dryRun && rebootNeeded()) {
+      await ctx.task('Running kernel', async () => {
+        // A server with Docker up has its modules loaded: no reason to stop its run
+        if (await ctx.sh.ok('systemctl', ['is-active', 'docker'])) {
+          ctx.warn('The kernel was upgraded: reboot when convenient.');
+          return;
+        }
+        throw new Error('the kernel was upgraded: reboot, then run `bash ~/.setup/bootstrap.sh` again');
+      });
+    }
   },
 };

@@ -127,7 +127,7 @@ Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once
 Run the one-liner as your user. In order:
 
 1. Press Enter, then type your password (not asked if `sudo` needs none), then pick steps.
-2. **System packages** upgrades the system and installs everything. This takes a while.
+2. **System packages** upgrades the system and installs everything. This takes a while. If the upgrade brought a new kernel, setup stops here: reboot and run `bash ~/.setup/bootstrap.sh`.
 3. The questions, which need you:
    - **GitHub login:** open the URL on any device and enter the code.
    - **SSH key passphrases**, and whether to upload the new keys.

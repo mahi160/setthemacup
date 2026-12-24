@@ -238,15 +238,28 @@ async function freePort53(ctx: Ctx): Promise<string> {
   return 'stub listener off';
 }
 
+/** ghcr.io (behind lscr.io too) throttles a burst of pulls for an instant, and compose gives up at once */
+export async function retryThrottled<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let left = tries - 1; ; left--) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!left || !/retry-after|toomanyrequests/i.test((err as Error).message)) throw err;
+    }
+  }
+}
+
 async function up(ctx: Ctx, enabled: string[], progress: (m: string) => void): Promise<string> {
   const [cmd, prefix] = await docker(ctx);
   // --build: a pulled sharer checkout would otherwise keep running the old image
   const build = enabled.includes('sharer') ? ['--build'] : [];
-  await ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d', ...build], {
-    // The shell's variables beat the env file's
-    env: { COMPOSE_PROFILES: undefined },
-    onLine: progress,
-  });
+  await retryThrottled(() =>
+    ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d', ...build], {
+      // The shell's variables beat the env file's
+      env: { COMPOSE_PROFILES: undefined },
+      onLine: progress,
+    }),
+  );
   return enabled.join(', ');
 }
 
