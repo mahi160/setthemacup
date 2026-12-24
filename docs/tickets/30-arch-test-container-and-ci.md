@@ -1,0 +1,20 @@
+# Arch test container and CI
+
+- **Status:** open
+- **Owner:** agent
+- **Size:** M
+- **Parent:** [27-server-blueprint.md](27-server-blueprint.md)
+- **Blocked by:** [29](29-tests-on-linux.md)
+
+## Goal
+A safe place to try the installer, and checks on every push.
+
+## Do
+1. `installer/test/arch.Dockerfile`: `archlinux:latest`, `nodejs npm git sudo stow`, a user `tester` with passwordless sudo, repo copied to `/home/tester/.setup`.
+2. `package.json` script `test:arch`: build the image, then `docker run --rm` it running typecheck and tests. After ticket 31 it also runs `node src/index.ts --dry-run --yes`.
+3. `.github/workflows/ci.yml`: `pnpm typecheck && pnpm test` on `macos-latest`, and `test:arch` on `ubuntu-latest`.
+4. No secrets in the image or the workflow.
+
+## Done when
+- [ ] `pnpm run test:arch` passes locally.
+- [ ] The workflow passes `actionlint`, or a note says it couldn't be run.
