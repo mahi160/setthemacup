@@ -79,7 +79,7 @@ It sets up the shell, Git, Neovim and pi as on the Mac, then a data disk, Tailsc
 
 - A minimal Arch install with networking.
 - A normal user (not root) who can `sudo`.
-- A GitHub account that already has the public SSH key of the computer you connect from. Setup copies the keys from `github.com/<git.name>.keys`; without one from another machine, password login stays on.
+- A GitHub account that already has the public SSH key of the computer you connect from. Setup copies the keys of the account you log in to; without one from another machine, password login stays on.
 - A Tailscale account. For the `sharer` profile, Serve (HTTPS certificates) must be enabled on the tailnet.
 - A data disk, optional, **already formatted**. Setup only mounts it: it never formats, partitions or deletes.
 - A fixed LAN address (a DHCP reservation). It is written into the stack's env file; if it changes, run `setup --only stack`.
@@ -90,7 +90,6 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
 
 ```json
 {
-  "git": { "name": "your-github-username", "email": "you@example.com" },
   "server": {
     "dataDir": "/mnt/data",
     "dataDisk": "00000000-0000-0000-0000-000000000000",
@@ -117,7 +116,7 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
 | `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out, `tailscale serve` included |
 | `ntfyUrl` | Where failed backups and disk warnings are sent; empty = no messages |
 
-`git.name` **must be your GitHub username**: its keys may log in to the server, and the repo's default is the owner's. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
+Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once on the first run; a `git` block in `config.json` overrides it. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
 
 ### First run
 

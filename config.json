@@ -1,5 +1,5 @@
 {
-  "git": { "name": "mahi160", "email": "omarsifat288@gmail.com" },
+  "git": { "name": "", "email": "" },
   "work": { "dir": "~/Documents/Coding/Work", "gitName": "", "gitEmail": "", "sshKey": "work_ed25519" },
   "smb": {},
   "flowd": { "journalRemote": "", "machine": "macbook" },

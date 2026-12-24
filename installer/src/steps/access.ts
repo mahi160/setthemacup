@@ -82,10 +82,12 @@ function lockoutRisk(ctx: Ctx, keys: string): string | undefined {
 }
 
 /** Add the GitHub keys that are missing; returns authorized_keys as it is (or, in a dry run, would be) */
-async function addGithubKeys(ctx: Ctx): Promise<{ added: number; content: string }> {
-  const user = ctx.config.git.name;
+async function addGithubKeys(ctx: Ctx): Promise<{ added: number; content: string; skipped?: string }> {
   const content = readText(authorizedKeys(ctx)) ?? '';
-  if (!/^[a-z\d][a-z\d-]{0,38}$/i.test(user)) throw new Error('git.name in config.json is not a GitHub username; no keys fetched');
+  // Only the account you logged in to: a name from a config file could let its owner's keys in
+  const login = await ctx.sh.capture('gh', ['api', 'user', '--jq', '.login']);
+  const user = login.stdout.trim();
+  if (!login.ok || !/^[a-z\d][a-z\d-]{0,38}$/i.test(user)) return { added: 0, content, skipped: 'not logged in to GitHub' };
   const url = `https://github.com/${user}.keys`;
   const r = await ctx.sh.capture('curl', ['-fsSL', '--max-time', '30', url]);
   if (!r.ok) throw new Error(`could not fetch ${url}`);
@@ -138,7 +140,7 @@ export const access: Step = {
   summary: 'Tailscale login, SSH server with your GitHub keys, password login off',
   details: [
     'Enables `sshd` and `tailscaled`; runs `tailscale up` if logged out (prints a URL)',
-    'Adds the keys from `github.com/<git.name>.keys` to `authorized_keys`, removing none',
+    'Adds the keys of the GitHub account you logged in to (`github.com/<login>.keys`) to `authorized_keys`, removing none',
     'Turns password and root SSH login off, only when `authorized_keys` has a key from another machine',
     'With the `sharer` profile and `server.sharerRepo` set: `tailscale serve` for port 8080 (tailnet only); Funnel is turned off if on',
   ],
@@ -166,8 +168,9 @@ export const access: Step = {
 
     let planned: string | undefined;
     await ctx.task('SSH keys from GitHub', async () => {
-      const { added, content } = await addGithubKeys(ctx);
+      const { added, content, skipped } = await addGithubKeys(ctx);
       planned = content;
+      if (skipped) return `skipped: ${skipped}`;
       return added ? `${plural(added, 'key')} added` : 'nothing to add';
     });
 

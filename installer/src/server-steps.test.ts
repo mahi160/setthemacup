@@ -102,7 +102,7 @@ const touchesSshd = (ran: string[]) => ran.some((c) => c.includes('50-keys-only'
 // OpenSSH 10 prints CamelCase, older versions lowercase
 const SSHD_T = 'PasswordAuthentication no\nPubkeyAuthentication yes\nAuthorizedKeysFile .ssh/authorized_keys\nauthenticationmethods any\n';
 const github = (body: string, ok = true) => (command: string) =>
-  command.startsWith('curl') ? { ok, stdout: body } : command.includes('sshd -T') ? { stdout: SSHD_T } : {};
+  command.startsWith('gh api user') ? { stdout: 'someone\n' } : command.startsWith('curl') ? { ok, stdout: body } : command.includes('sshd -T') ? { stdout: SSHD_T } : {};
 
 test('access: no keys → password login is never disabled', async () => {
   for (const reply of [github(''), github('<html>404</html>\n'), github('Not Found', false)]) {
@@ -119,6 +119,13 @@ test("access: this machine's own key is not enough", async () => {
   seed('id_ed25519.pub', `${key(2)} me@server\n`);
   await access.run(ctx);
   assert.ok(!touchesSshd(ran));
+});
+
+test('access: keys come from the logged-in GitHub account only, never from a config name', async () => {
+  const { ctx, ran, keys } = fake((c) => (c.startsWith('gh api user') ? { ok: false } : c.startsWith('curl') ? { stdout: `${key(1)}\n` } : {}));
+  await access.run(ctx);
+  assert.ok(!ran.some((c) => c.startsWith('curl') || c.includes('50-keys-only')), ran.join('\n'));
+  assert.ok(!existsSync(keys));
 });
 
 test('access: keys are added, none removed, then passwords go off', async () => {

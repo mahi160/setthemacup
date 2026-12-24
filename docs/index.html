@@ -249,7 +249,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Git + SSH <code class="step-id">--only git</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Git identity (personal + work via includeIf), SSH keys, optional upload to GitHub</p>
-          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from config.json plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account</li></ul>
+          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from private.env (or config.json) plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>stow</code></span></p>
         </div>
       </li>
@@ -267,7 +267,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Tailscale + SSH <code class="step-id">--only access</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Tailscale login, SSH server with your GitHub keys, password login off</p>
-          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys from <code>github.com/&lt;git.name&gt;.keys</code> to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With the <code>sharer</code> profile and <code>server.sharerRepo</code> set: <code>tailscale serve</code> for port 8080 (tailnet only); Funnel is turned off if on</li></ul>
+          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys of the GitHub account you logged in to (<code>github.com/&lt;login&gt;.keys</code>) to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With the <code>sharer</code> profile and <code>server.sharerRepo</code> set: <code>tailscale serve</code> for port 8080 (tailnet only); Funnel is turned off if on</li></ul>
           
         </div>
       </li>
