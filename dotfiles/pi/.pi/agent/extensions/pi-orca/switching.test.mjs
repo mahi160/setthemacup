@@ -51,10 +51,10 @@ test("failed cycle does not advance the provider; a later successful attempt use
 	await f.handlers.get("session_start")({}, f.ctx);
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
 	assert.equal(f.ctx.model.provider, "anthropic");
-	assert.ok(!f.notices.some(s => s === "orca: tokens.bd GPT-6 Luna"));
+	assert.ok(!f.notices.some(s => s === "orca: Codex"));
 	f.allowSwitch();
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
-	assert.equal(f.ctx.model.provider, "tokensbd");
+	assert.equal(f.ctx.model.provider, "openai-codex");
 	assert.equal(f.switches(), 2);
 });
 
@@ -63,6 +63,23 @@ test("fresh startup pins the configured Codex subscription to GPT-6.2 Sol", asyn
 	f.ctx.sessionManager.getEntries = () => [];
 	await f.handlers.get("session_start")({reason: "startup"}, f.ctx);
 	assert.deepEqual(f.ctx.model, model("openai-codex", "gpt-6.2-sol"));
+});
+
+test("fresh startup falls back to Claude, then Codex, then tokens.bd", async () => {
+	for (const [loggedIn, expected] of [
+		[["anthropic", "openai-codex", "tokensbd"], "anthropic"],
+		[["openai-codex", "tokensbd"], "openai-codex"],
+		[["tokensbd"], "tokensbd"],
+	]) {
+		// The configured subscription is not logged in here unless it is listed.
+		const f = fixture({defaultProvider: loggedIn.includes("anthropic") ? "anthropic" : "openai"});
+		const available = f.catalog.filter(m => loggedIn.includes(m.provider));
+		f.ctx.modelRegistry.getAvailable = () => available;
+		f.ctx.model = f.catalog.find(m => m.provider === "tokensbd");
+		f.ctx.sessionManager.getEntries = () => [];
+		await f.handlers.get("session_start")({reason: "startup"}, f.ctx);
+		assert.equal(f.ctx.model.provider, expected);
+	}
 });
 
 test("/new retains the Orca provider across extension replacement", async () => {
@@ -111,15 +128,15 @@ test("ambiguous exact ids require selection; cancellation leaves the model uncha
 test("cycle skips subscriptions without an authenticated main model", async () => {
 	const f = fixture();
 	await f.handlers.get("session_start")({}, f.ctx);
-	const at = f.catalog.findIndex(m => m.provider === "tokensbd" && m.id === "openai/gpt-6-luna");
+	const at = f.catalog.findIndex(m => m.provider === "openai-codex" && m.id === "gpt-6.2-sol");
 	const [target] = f.catalog.splice(at, 1);
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
-	assert.equal(f.ctx.model.provider, "openai-codex");
+	assert.equal(f.ctx.model.provider, "tokensbd");
 	f.catalog.push(target);
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
 	assert.equal(f.ctx.model.provider, "anthropic");
 	await f.shortcuts.get("ctrl+l").handler(f.ctx);
-	assert.equal(f.ctx.model.provider, "tokensbd");
+	assert.equal(f.ctx.model.provider, "openai-codex");
 });
 
 test("a usage limit on Claude offers Codex and continues after confirmation", async () => {
