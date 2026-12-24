@@ -18,15 +18,6 @@ interface ProviderDefaults {
 }
 
 export const PROVIDERS = new Map<string, ProviderDefaults>([
-	["openai-codex", {
-		main: { provider: "openai-codex", id: "gpt-6.2-sol", label: "Codex" },
-		children: {
-			cheap: "openai-codex/gpt-6-luna",
-			balanced: "openai-codex/gpt-6.1-terra",
-			strongest: "openai-codex/gpt-6.2-sol",
-		},
-		policy: { ...DEFAULT_POLICY, reviewer: { tier: "strongest", thinking: "high" } },
-	}],
 	["anthropic", {
 		main: { provider: "anthropic", id: "claude-sonnet-5-6", label: "Claude" },
 		children: {
@@ -40,6 +31,15 @@ export const PROVIDERS = new Map<string, ProviderDefaults>([
 			tester: { tier: "cheap", thinking: "medium" },
 			reviewer: { tier: "strongest", thinking: "medium" },
 		},
+	}],
+	["openai-codex", {
+		main: { provider: "openai-codex", id: "gpt-6.2-sol", label: "Codex" },
+		children: {
+			cheap: "openai-codex/gpt-6-luna",
+			balanced: "openai-codex/gpt-6.1-terra",
+			strongest: "openai-codex/gpt-6.2-sol",
+		},
+		policy: { ...DEFAULT_POLICY, reviewer: { tier: "strongest", thinking: "high" } },
 	}],
 	["tokensbd", {
 		main: { provider: "tokensbd", id: "openai/gpt-6-luna", label: "tokens.bd GPT-6 Luna" },

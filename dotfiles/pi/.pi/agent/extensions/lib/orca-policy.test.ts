@@ -156,14 +156,14 @@ test("other providers retain explicit session model selection and balanced coder
 
 test("orca main models stay on their subscription and Ctrl+L cycles enabled ones", () => {
 	for (const [provider, main] of ORCA_MAIN_MODELS) assert.equal(main.provider, provider);
-	assert.equal(nextOrcaProvider(undefined), "openai-codex");
-	assert.equal(nextOrcaProvider("openai-codex"), "anthropic");
-	assert.equal(nextOrcaProvider("anthropic"), "tokensbd");
-	assert.equal(nextOrcaProvider("tokensbd"), "openai-codex");
-	assert.equal(nextOrcaProvider("other"), "openai-codex");
+	assert.equal(nextOrcaProvider(undefined), "anthropic");
+	assert.equal(nextOrcaProvider("anthropic"), "openai-codex");
+	assert.equal(nextOrcaProvider("openai-codex"), "tokensbd");
+	assert.equal(nextOrcaProvider("tokensbd"), "anthropic");
+	assert.equal(nextOrcaProvider("other"), "anthropic");
 	const loggedOut = (provider: string) => provider !== "tokensbd";
-	assert.equal(nextOrcaProvider("anthropic", loggedOut), "openai-codex");
-	assert.equal(nextOrcaProvider("openai-codex", (provider) => provider === "openai-codex"), "anthropic");
+	assert.equal(nextOrcaProvider("openai-codex", loggedOut), "anthropic");
+	assert.equal(nextOrcaProvider("anthropic", (provider) => provider === "anthropic"), "openai-codex");
 });
 
 test("every enabled orca provider has an explicit worker policy", () => {

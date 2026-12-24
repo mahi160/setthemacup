@@ -9,7 +9,7 @@
  * Fresh launches follow the configured subscription; /new and resumed sessions keep their provider.
  * Orca asks before switching subscriptions, whether quota is exhausted at startup or a run hits a limit.
  * A "no" is remembered for the session. Workers stay on the session's subscription; tokens.bd is never offered.
- * Ctrl+L cycles the logged-in orca subscriptions (Codex, Claude, tokens.bd). Other model changes require turning orca off;
+ * Ctrl+L cycles the logged-in orca subscriptions (Claude, Codex, tokens.bd). Other model changes require turning orca off;
  * with orca off, Ctrl+L cycles the scoped models as the built-in binding did.
  * Children get PI_CHILD=1 and skip this extension, so delegation never nests.
  */
@@ -226,9 +226,13 @@ export default function (pi: ExtensionAPI) {
 		}
 		orcaProvider = ctx.model?.provider ?? orcaProvider;
 		const configured = pi.getSettings().defaultProvider;
-		const primary = configured && isQuotaProvider(configured) && !ORCA_MAIN_MODELS.get(configured)?.disabled
+		const preferred = configured && isQuotaProvider(configured) && !ORCA_MAIN_MODELS.get(configured)?.disabled
 			? configured : "anthropic";
+		// Not logged in there: Claude, then Codex, then tokens.bd.
+		const ok = usable(ctx);
+		const primary = ok(preferred) ? preferred : nextOrcaProvider(undefined, ok);
 		if (isOn()) await pinMainModel(ctx, primary);
+		if (!isQuotaProvider(primary)) return;
 		// Check quota in the background so startup never waits on the network.
 		void (async () => {
 			const readings: Partial<Record<QuotaProvider, QuotaSnapshot>> = {};
@@ -236,10 +240,10 @@ export default function (pi: ExtensionAPI) {
 				const snapshot = await usage.refresh(provider);
 				if (snapshot) readings[provider] = snapshot;
 			}));
-			const preferred = defaultOrcaProvider(primary, readings, undefined, usable(ctx));
+			const alternate = defaultOrcaProvider(primary, readings, undefined, usable(ctx));
 			// Skip if the session changed, the user switched or turned orca off, or the conversation started.
 			const stale = () => start !== starts || orcaProvider !== primary || !isOn() || hasMessages(ctx);
-			if (preferred === primary || stale()) return;
+			if (alternate === primary || stale()) return;
 			const to = await offerSwitch(ctx, primary, `orca: ${label(primary)} quota is used up`, "Switch this session to {to}?");
 			if (!to || stale()) return;
 			await pinMainModel(ctx, to);

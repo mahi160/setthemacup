@@ -20,19 +20,19 @@
   "warnings": {
     "anthropicExtraUsage": false
   },
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.2-sol",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-sonnet-5-6",
   "enabledModels": [
+    "anthropic/claude-sonnet-5-6",
+    "anthropic/claude-opus-5-6",
+    "anthropic/claude-haiku-5-5",
+    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6-luna",
+    "openai-codex/gpt-6.1-terra",
     "tokensbd/deepseek-ai/deepseek-v4.1-flash-1017",
     "tokensbd/meta/muse-ember-1.1",
     "tokensbd/openai/gpt-6-luna",
-    "tokensbd/claude-haiku-5-5",
-    "anthropic/claude-haiku-5-5",
-    "anthropic/claude-opus-5-6",
-    "anthropic/claude-sonnet-5-6",
-    "openai-codex/gpt-6.2-sol",
-    "openai-codex/gpt-6-luna",
-    "openai-codex/gpt-6.1-terra"
+    "tokensbd/claude-haiku-5-5"
   ],
   "compaction": {
     "enabled": true,
