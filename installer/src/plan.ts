@@ -72,7 +72,7 @@ Usage: setup [options]
       --skip a,b     run everything except these
   -h, --help         this help
 
-Steps: system (Linux), homebrew, cli, private, dotfiles, git,
+Steps: system (Linux), homebrew, cli, private, server (Linux), dotfiles, git,
        disk (Linux), access (Linux), restore (Linux), stack (Linux), backup (Linux),
        monitor (Linux), nvim, ai, extras, flowd, apps, macos
 Details: https://mahi160.github.io/setthemacup/`;

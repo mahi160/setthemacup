@@ -65,6 +65,7 @@ Run order is `installer/src/steps/index.ts`. Homebrew (macOS) or System packages
 | `homebrew` | Homebrew | macOS | install brew, `brew shellenv` in `.zprofile`, fix `share/` perms (required — failure aborts) |
 | `cli` | CLI tools | macOS | formulae from `data/apps.json` (one batched install) + pnpm globals from `data/pnpm.json` (pi, always latest) |
 | `private` | Private settings | both | gh login, clone `<login>/setthemacup-private` → `~/.config/setthemacup` over HTTPS (or ask once + create it), link `local.zsh` |
+| `server` | Server settings | Arch | without a `server` section in the private `config.json` (and not `--yes`): asks for it, saves it, commits and pushes. `server.personal` (default false) gates the author's setup (dotfiles, theme, helpers, auto-update, nvim, ai, pi, zsh) |
 | `dotfiles` | Dotfiles + theme | both | oh-my-zsh + plugins, stow packages (conflicts → `~/.setup-backup/<date>/`), theme links |
 | `git` | Git + SSH | both | `~/.gitconfig.local` (identity + work `includeIf`), stow ssh, keys with passphrase, optional `gh` upload |
 | `disk` | Data disk | Arch | mount `server.dataDisk` by UUID (fstab `nofail`), create missing data folders; never formats |

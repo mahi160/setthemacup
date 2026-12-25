@@ -197,14 +197,14 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   <main>
 <section id="run" aria-labelledby="run-h">
     <header class="sec-head"><p class="eyebrow">The run</p><h2 id="run-h">The steps, in run order</h2>
-    <p class="lede">11 run on macOS, 12 on an Arch server; the tags say which. You answer everything in the first few minutes: your password, the checklist, a GitHub login (in Brave on a Mac, with a code on a server, which also asks for a Tailscale login) and SSH passphrases. Then it runs on its own. Homebrew (macOS) or System packages (Arch) always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
+    <p class="lede">11 run on macOS, 13 on an Arch server; the tags say which. You answer everything in the first few minutes: your password, the checklist, a GitHub login (in Brave on a Mac, with a code on a server, which also asks for a Tailscale login) and SSH passphrases. Then it runs on its own. Homebrew (macOS) or System packages (Arch) always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
     <ol class="steps">
       <li class="step" id="step-system">
         <div class="step-n" aria-hidden="true">01</div>
         <div class="step-body">
           <h3>System packages <code class="step-id">--only system</code> <span class="tag tag-soft">Arch</span> <span class="tag">always runs</span></h3>
-          <p class="step-sum">Full upgrade, pacman and AUR packages, pnpm globals, zsh as login shell</p>
-          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, restic, rclone, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>Makes zsh the login shell</li></ul>
+          <p class="step-sum">Full upgrade, pacman and AUR packages; with server.personal, pnpm globals and zsh as login shell</p>
+          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, restic, rclone, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>With <code>server.personal</code>: pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>With <code>server.personal</code>: makes zsh the login shell</li></ul>
           
         </div>
       </li>
@@ -231,30 +231,39 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Private settings <code class="step-id">--only private</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Restore private.env, VPN gateways and local aliases from your private GitHub repo</p>
-          <ul><li>Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once, then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; on macOS the daily sync commits and pushes any changes</li></ul>
+          <ul><li>Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones &lt;you&gt;/setthemacup-private (private) to ~/.config/setthemacup over HTTPS</li><li>No such repo yet: asks for each value once (a server only for git name and email, filled in from GitHub), then creates the private repo from your answers</li><li>Already cloned: pulls the latest</li><li>Links local.zsh into ~/.config/zsh; on macOS the daily sync commits and pushes any changes</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>git</code></span></p>
         </div>
       </li>
-      <li class="step" id="step-dotfiles">
+      <li class="step" id="step-server">
         <div class="step-n" aria-hidden="true">05</div>
+        <div class="step-body">
+          <h3>Server settings <code class="step-id">--only server</code> <span class="tag tag-soft">Arch</span></h3>
+          <p class="step-sum">Asks for the data folder and disk, services, timezone, ntfy URL and whether to add the author’s settings</p>
+          <ul><li>Only when the private <code>config.json</code> has no <code>server</code> section, and not under <code>--yes</code>; to be asked again, remove the section and run <code>setup --only server</code></li><li>Asks: data folder, data disk (an existing filesystem or none; never formatted), services, sharer repo, timezone, ntfy URL, and the author’s shell, editor and AI tool settings (default no, <code>server.personal</code>)</li><li>Saves the answers to <code>~/.config/setthemacup/config.json</code>, keeping other keys, then commits and pushes the private repo</li></ul>
+          <p class="needs">Pulls in <span><code>git</code></span></p>
+        </div>
+      </li>
+      <li class="step" id="step-dotfiles">
+        <div class="step-n" aria-hidden="true">06</div>
         <div class="step-body">
           <h3>Dotfiles + theme <code class="step-id">--only dotfiles</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">oh-my-zsh, then link zsh, git, tmux, nvim, lazygit, fastfetch, pi (and on macOS ghostty) configs</p>
-          <ul><li>Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins</li><li>Links dotfiles/{zsh,git,ghostty,tmux,nvim,lazygit,fastfetch,pi,stow} into $HOME with GNU stow (ghostty on macOS only)</li><li>Linux: also links the portable bin/ commands (dev, note, theme, tmux widgets, …) into ~/.local/bin; macOS links them in Extras</li><li>Real files in the way are moved to ~/.setup-backup/&lt;date&gt;/ (paths kept), never overwritten</li><li>Linux: a systemd user timer fast-forwards this repo to GitHub main every 15 minutes (macOS: Extras)</li><li>Creates the theme links (<code>theme</code> state in ~/.config/theme, default kanagawa-wave)</li></ul>
+          <ul><li>Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins</li><li>Links dotfiles/{zsh,git,ghostty,tmux,nvim,lazygit,fastfetch,pi,stow} into $HOME with GNU stow (ghostty on macOS only)</li><li>Linux: also links the portable bin/ commands (dev, note, theme, tmux widgets, …) into ~/.local/bin; macOS links them in Extras</li><li>Real files in the way are moved to ~/.setup-backup/&lt;date&gt;/ (paths kept), never overwritten</li><li>Linux: a systemd user timer fast-forwards this repo to GitHub main every 15 minutes (macOS: Extras)</li><li>Creates the theme links (<code>theme</code> state in ~/.config/theme, default kanagawa-wave)</li><li>Linux without <code>server.personal</code> (the default): none of the above; only links <code>setup</code> into ~/.local/bin and adds that to PATH in ~/.bashrc</li></ul>
           <p class="needs">Pulls in <span><code>stow</code> <code>git</code></span></p>
         </div>
       </li>
       <li class="step" id="step-git">
-        <div class="step-n" aria-hidden="true">06</div>
+        <div class="step-n" aria-hidden="true">07</div>
         <div class="step-body">
           <h3>Git + SSH <code class="step-id">--only git</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Git identity (personal + work via includeIf), SSH keys, optional upload to GitHub</p>
-          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from private.env (or config.json) plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account</li></ul>
+          <ul><li>~/.gitconfig is stowed from dotfiles/git (delta pager, sane defaults, no identity)</li><li>~/.gitconfig.local gets [user] from private.env (or config.json) plus an includeIf that switches to the work identity under work.dir</li><li>~/.ssh/config is stowed (personal key for github.com); under work.dir git uses the work key via core.sshCommand</li><li>Linux without <code>server.personal</code>: no ssh config is linked; <code>include.path</code> in ~/.gitconfig points at ~/.gitconfig.local</li><li>Up front: asks a passphrase for each new ed25519 key (on macOS stored in the Keychain; on Linux added to ssh-agent if one is running), then logs in with gh and uploads each key to its GitHub account</li></ul>
           <p class="needs">Pulls in <span><code>gh</code> <code>stow</code></span></p>
         </div>
       </li>
       <li class="step" id="step-disk">
-        <div class="step-n" aria-hidden="true">07</div>
+        <div class="step-n" aria-hidden="true">08</div>
         <div class="step-body">
           <h3>Data disk <code class="step-id">--only disk</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Mount the data disk by UUID and create the data folders</p>
@@ -263,7 +272,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-access">
-        <div class="step-n" aria-hidden="true">08</div>
+        <div class="step-n" aria-hidden="true">09</div>
         <div class="step-body">
           <h3>Tailscale + SSH <code class="step-id">--only access</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Tailscale login, SSH server with your GitHub keys, password login off</p>
@@ -272,7 +281,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-restore">
-        <div class="step-n" aria-hidden="true">09</div>
+        <div class="step-n" aria-hidden="true">10</div>
         <div class="step-body">
           <h3>Restore <code class="step-id">--only restore</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Restore the newest backup into an empty server config folder</p>
@@ -281,7 +290,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-stack">
-        <div class="step-n" aria-hidden="true">10</div>
+        <div class="step-n" aria-hidden="true">11</div>
         <div class="step-body">
           <h3>Server stack <code class="step-id">--only stack</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Docker and the home server containers from server/compose.yml</p>
@@ -290,7 +299,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-backup">
-        <div class="step-n" aria-hidden="true">11</div>
+        <div class="step-n" aria-hidden="true">12</div>
         <div class="step-body">
           <h3>Backups <code class="step-id">--only backup</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Daily backup of the server config folder, keeping 7, optionally uploaded off-site</p>
@@ -299,7 +308,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-monitor">
-        <div class="step-n" aria-hidden="true">12</div>
+        <div class="step-n" aria-hidden="true">13</div>
         <div class="step-body">
           <h3>Monitoring <code class="step-id">--only monitor</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Disk health checks, monthly btrfs scrub, optional failure and disk space messages</p>
@@ -308,25 +317,25 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-nvim">
-        <div class="step-n" aria-hidden="true">13</div>
+        <div class="step-n" aria-hidden="true">14</div>
         <div class="step-body">
           <h3>Neovim <code class="step-id">--only nvim</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">LazyVim plugins synced headlessly</p>
-          <ul><li>Runs <code>nvim --headless &quot;+Lazy! sync&quot;</code> then <code>&quot;+Lazy! clean&quot;</code> against the stowed LazyVim config</li><li>On Linux, installs the versions in <code>lazy-lock.json</code> instead of updating them</li><li>Mason installs language servers on first interactive start</li></ul>
+          <ul><li>Runs <code>nvim --headless &quot;+Lazy! sync&quot;</code> then <code>&quot;+Lazy! clean&quot;</code> against the stowed LazyVim config</li><li>On Linux, installs the versions in <code>lazy-lock.json</code> instead of updating them</li><li>Linux without <code>server.personal</code>: skipped</li><li>Mason installs language servers on first interactive start</li></ul>
           <p class="needs">Pulls in <span><code>neovim</code> <code>git</code> <code>ripgrep</code> <code>fd</code> <code>tree-sitter-cli</code></span></p>
         </div>
       </li>
       <li class="step" id="step-ai">
-        <div class="step-n" aria-hidden="true">14</div>
+        <div class="step-n" aria-hidden="true">15</div>
         <div class="step-body">
           <h3>AI skills <code class="step-id">--only ai</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Agent skills for pi (pi itself is a pnpm global under CLI tools)</p>
-          <ul><li>Skills via <code>npx skills@1.7.4 add &lt;repo&gt; --skill … -g --agent pi</code> into ~/.agents/skills:</li><li>vercel-labs/skills: find-skills</li><li>Leonxlnx/taste-skill: design-taste-frontend</li><li>GoogleChrome/modern-web-guidance: modern-web-guidance</li><li>mattpocock/skills: grill-me, to-spec, to-tickets, tdd, diagnosing-bugs, implement, code-review, domain-modeling, grill-with-docs, grilling, implement-spec, pr, prototype, research, wizard, writing-for-agents</li><li>anthropics/skills: frontend-design</li><li>tommygeoco/ui-audit: ui-audit</li></ul>
+          <ul><li>Skills via <code>npx skills@1.7.4 add &lt;repo&gt; --skill … -g --agent pi</code> into ~/.agents/skills:</li><li>vercel-labs/skills: find-skills</li><li>Leonxlnx/taste-skill: design-taste-frontend</li><li>GoogleChrome/modern-web-guidance: modern-web-guidance</li><li>mattpocock/skills: grill-me, to-spec, to-tickets, tdd, diagnosing-bugs, implement, code-review, domain-modeling, grill-with-docs, grilling, implement-spec, pr, prototype, research, wizard, writing-for-agents</li><li>anthropics/skills: frontend-design</li><li>tommygeoco/ui-audit: ui-audit</li><li>Linux without <code>server.personal</code>: skipped</li></ul>
           
         </div>
       </li>
       <li class="step" id="step-extras">
-        <div class="step-n" aria-hidden="true">15</div>
+        <div class="step-n" aria-hidden="true">16</div>
         <div class="step-body">
           <h3>Extras <code class="step-id">--only extras</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Helper commands, scheduled cleanup jobs; optional: Pokemon background, pi icon, SMB auto-mount</p>
@@ -335,7 +344,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-flowd">
-        <div class="step-n" aria-hidden="true">16</div>
+        <div class="step-n" aria-hidden="true">17</div>
         <div class="step-body">
           <h3>flowd <code class="step-id">--only flowd</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Coding-time tracker: install fw, restore the journal, AI summaries with Haiku</p>
@@ -344,7 +353,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-apps">
-        <div class="step-n" aria-hidden="true">17</div>
+        <div class="step-n" aria-hidden="true">18</div>
         <div class="step-body">
           <h3>GUI apps <code class="step-id">--only apps</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Ghostty, Brave, Tinycast, Slack, OrbStack, fonts, … (Homebrew casks)</p>
@@ -353,7 +362,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-macos">
-        <div class="step-n" aria-hidden="true">18</div>
+        <div class="step-n" aria-hidden="true">19</div>
         <div class="step-body">
           <h3>macOS settings <code class="step-id">--only macos</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">106 system defaults (Dock, Finder, keyboard, trackpad, …), Caps Lock → Control, display scaling</p>
@@ -402,7 +411,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
     <div class="keygrid"><div class="keys"><h4>tmux (prefix C-a)</h4><dl><div><dt><kbd>C-a r</kbd></dt><dd>Reload config</dd></div><div><dt><kbd>C-a -</kbd><span class="sep">/</span><kbd>C-a \</kbd></dt><dd>Split below / right (same directory)</dd></div><div><dt><kbd>C-a h j k l</kbd></dt><dd>Move between panes</dd></div><div><dt><kbd>C-a H J K L</kbd></dt><dd>Resize pane (repeatable)</dd></div><div><dt><kbd>C-a c</kbd></dt><dd>New window (same directory)</dd></div><div><dt><kbd>C-a n</kbd><span class="sep">/</span><kbd>p</kbd><span class="sep">/</span><kbd>Tab</kbd></dt><dd>Next / previous / last window</dd></div><div><dt><kbd>C-a &lt;</kbd><span class="sep">/</span><kbd>&gt;</kbd></dt><dd>Move window left / right</dd></div><div><dt><kbd>C-a v</kbd></dt><dd>Copy mode (v select, y copy to clipboard)</dd></div><div><dt><kbd>C-a m</kbd></dt><dd>Toggle mouse</dd></div><div><dt><kbd>C-a S</kbd><span class="sep">/</span><kbd>N</kbd><span class="sep">/</span><kbd>@</kbd></dt><dd>Choose / new / kill session</dd></div><div><dt><kbd>C-a /</kbd></dt><dd>List every pi with status and preview (Enter jumps, Tab opens it in the popup)</dd></div><div><dt><kbd>Alt-p</kbd></dt><dd>Popup shell in the current directory</dd></div><div><dt><kbd>Alt-o</kbd></dt><dd>Ask pi a quick question (popup)</dd></div><div><dt><kbd>Alt-j</kbd></dt><dd>Toggle private journal / planning: Today, Resume, Inbox, What now? (popup)</dd></div><div><dt><kbd>Alt-n</kbd><span class="sep">/</span><kbd>Alt-l</kbd></dt><dd>Quick note / quick learning (popup)</dd></div></dl></div><div class="keys"><h4>Ghostty</h4><dl><div><dt><kbd>⌘`</kbd></dt><dd>Quick terminal (global)</dd></div><div><dt><kbd>⌘⇧,</kbd></dt><dd>Reload config</dd></div></dl></div><div class="keys"><h4>zsh</h4><dl><div><dt><kbd>Ctrl-R</kbd></dt><dd>Fuzzy history (fzf)</dd></div><div><dt><kbd>Ctrl-T</kbd><span class="sep">/</span><kbd>Alt-C</kbd></dt><dd>Fuzzy file / cd (fzf)</dd></div><div><dt><kbd>Esc Esc</kbd></dt><dd>Prefix the command with sudo</dd></div><div><dt><kbd>Alt-Q</kbd></dt><dd>New Pokemon background</dd></div><div><dt><kbd>z &lt;dir&gt;</kbd></dt><dd>Jump to a frequent directory</dd></div></dl></div><div class="keys"><h4>Neovim (LazyVim)</h4><dl><div><dt><kbd>-</kbd></dt><dd>Open the parent directory (oil)</dd></div><div><dt><kbd>Shift-J</kbd></dt><dd>Last buffer</dd></div><div><dt><kbd>Space Space</kbd></dt><dd>Find files</dd></div></dl></div><div class="keys"><h4>macOS</h4><dl><div><dt><kbd>⌘Space</kbd></dt><dd>Tinycast</dd></div><div><dt><kbd>Caps Lock</kbd></dt><dd>Control</dd></div><div><dt><kbd>fn ⌃ ←/→</kbd></dt><dd>Tile window left / right (built in)</dd></div></dl></div></div></section>
 <section id="private" aria-labelledby="priv-h">
     <header class="sec-head"><p class="eyebrow">Kept out of the repo</p><h2 id="priv-h">Private values</h2>
-    <p class="lede">This repo is public. Git identity, work folder, notes vaults, SMB shares, VPN gateways and machine-only aliases live in a separate <strong>private</strong> GitHub repo, <code>&lt;you&gt;/setthemacup-private</code>, cloned to <code>~/.config/setthemacup</code>. On a new machine the Private settings step logs in with <code>gh</code> and clones it, so there's nothing to type. The very first time, it asks each value below once and creates that repo for you. On macOS the daily sync pushes any edits; on a server, commit and push them yourself. A server's own values (data disk, folders, profiles) go in <code>config.json</code> there: see the <a href="https://github.com/mahi160/setthemacup#arch-home-server">README</a>.</p></header>
+    <p class="lede">This repo is public. Git identity, work folder, notes vaults, SMB shares, VPN gateways and machine-only aliases live in a separate <strong>private</strong> GitHub repo, <code>&lt;you&gt;/setthemacup-private</code>, cloned to <code>~/.config/setthemacup</code>. On a new machine the Private settings step logs in with <code>gh</code> and clones it, so there's nothing to type. The very first time, it asks each value below once (a server only the git name and email) and creates that repo for you. On macOS the daily sync pushes any edits; on a server, commit and push them yourself. A server asks for its own values (data disk, folders, services) and saves them in <code>config.json</code> there; <code>server.personal: true</code> enables the author's settings: see the <a href="https://github.com/mahi160/setthemacup#arch-home-server">README</a>.</p></header>
     <div class="table-wrap"><table class="vars"><tbody><tr><th scope="row"><code>GIT_NAME</code></th><td>GitHub username <span class="tag tag-soft">required</span></td></tr><tr><th scope="row"><code>GIT_EMAIL</code></th><td>Personal git email <span class="tag tag-soft">required</span></td></tr><tr><th scope="row"><code>WORK_GIT_NAME</code></th><td>Work git name (empty = no work identity)</td></tr><tr><th scope="row"><code>WORK_GIT_EMAIL</code></th><td>Work git email</td></tr><tr><th scope="row"><code>WORK_DIR</code></th><td>Folder that holds work repos</td></tr><tr><th scope="row"><code>WORK_GH_USER</code></th><td>Work GitHub login, used by gh under the work folder (optional)</td></tr><tr><th scope="row"><code>WORK_SSH_KEY</code></th><td>Work SSH key file name in ~/.ssh</td></tr><tr><th scope="row"><code>NOTES_JOURNAL_DIR</code></th><td>Quick-notes folder</td></tr><tr><th scope="row"><code>NOTES_PROJECT_DIR</code></th><td>Project notes vault (optional)</td></tr><tr><th scope="row"><code>SMB_SHARES</code></th><td>SMB shares to auto-mount, &quot;name=smb://host&quot; space separated (optional)</td></tr><tr><th scope="row"><code>FLOWD_JOURNAL_REMOTE</code></th><td>flowd journal repo, e.g. git@github.com:you/journal.git (optional)</td></tr><tr><th scope="row"><code>FLOWD_MACHINE</code></th><td>flowd machine folder</td></tr></tbody></table></div></section>
 <section id="usage" aria-labelledby="use-h">
     <header class="sec-head"><p class="eyebrow">Afterwards</p><h2 id="use-h">Running it again</h2>
@@ -418,7 +427,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
       --skip a,b     run everything except these
   -h, --help         this help
 
-Steps: system (Linux), homebrew, cli, private, dotfiles, git,
+Steps: system (Linux), homebrew, cli, private, server (Linux), dotfiles, git,
        disk (Linux), access (Linux), restore (Linux), stack (Linux), backup (Linux),
        monitor (Linux), nvim, ai, extras, flowd, apps, macos</pre></section>
   </main>

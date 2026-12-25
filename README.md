@@ -56,7 +56,7 @@ On macOS a daily job runs `setup --sync`: install something by hand (`brew insta
 This repo is public. Everything personal (git identity, work folder, notes vaults, SMB shares, VPN gateways, machine-only aliases) lives in a **private** repo, `<you>/setthemacup-private`, cloned to `~/.config/setthemacup`:
 
 - **New Mac:** run the one-liner. After CLI tools, the *Private settings* step logs in with `gh` and clones that repo. Nothing to type.
-- **Very first time:** there's no such repo yet, so it asks each value once ([what it asks](private.env.example)) and creates the private repo from your answers. On a server with no git identity yet, that commit (and later ones setup makes there) uses those values, without touching the git config.
+- **Very first time:** there's no such repo yet, so it asks each value once ([what it asks](private.env.example); a server only asks git name and email) and creates the private repo from your answers. On a server with no git identity yet, that commit (and later ones setup makes there) uses those values, without touching the git config.
 - **Changes:** edit files in `~/.config/setthemacup`. On a Mac the daily sync commits and pushes them; on a server, do it yourself.
 
 The flowd database is backed up daily to a private release on your journal repo and restored from there on a new Mac.
@@ -73,7 +73,25 @@ Every 15 minutes each machine fast-forwards its checkout (`~/.setup`) to GitHub 
 curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.sh | bash
 ```
 
-It sets up the shell, Git, Neovim and pi as on the Mac, then a data disk, Tailscale and SSH, a Docker stack ([`server/compose.yml`](server/compose.yml)), daily backups and monitoring.
+It sets up a data disk, Tailscale and SSH, a Docker stack ([`server/compose.yml`](server/compose.yml)), daily backups and monitoring.
+
+### Quick start
+
+You need a minimal Arch install, a normal user with `sudo`, a GitHub account with your SSH key, and a Tailscale account ([details](#before-you-start)).
+
+Run the command above. It asks:
+
+- your password, and which steps to run;
+- a GitHub login, and your git name and email the first time;
+- the data folder, and the data disk (one that already has files on it, or none; nothing is formatted);
+- which services to run, and the sharer source repo if you pick `sharer`;
+- your timezone, and an ntfy URL if you want messages;
+- whether to install the author's shell, editor and AI tool settings (default: no);
+- SSH key passphrases and a Tailscale login.
+
+You get the services you picked, SSH over Tailscale with your keys, daily backups, disk checks and a `setup` command to run it again. Your answers are saved in a private repo, `<you>/setthemacup-private`, so a rebuilt server finds them.
+
+The author's settings (zsh, dotfiles, theme, helper commands, auto-update from GitHub, Neovim plugins, pi and its skills) are only installed with `server.personal: true`. Turning it off later removes nothing.
 
 ### Before you start
 
@@ -86,11 +104,12 @@ It sets up the shell, Git, Neovim and pi as on the Mac, then a data disk, Tailsc
 
 ### Private values
 
-Put a `config.json` in the root of `<you>/setthemacup-private` **before the first run**. It is merged over the repo's [`config.json`](config.json); unknown keys stop the run. Placeholders only here:
+You don't have to write anything by hand: the first run asks and saves a `config.json` in the root of `<you>/setthemacup-private`. Edit it to change a setting, or write it before the first run; with a `server` section there, nothing is asked. It is merged over the repo's [`config.json`](config.json); unknown keys stop the run. Placeholders only here:
 
 ```json
 {
   "server": {
+    "personal": false,
     "dataDir": "/mnt/data",
     "dataDisk": "00000000-0000-0000-0000-000000000000",
     "configDir": "~/docker",
@@ -108,6 +127,7 @@ Put a `config.json` in the root of `<you>/setthemacup-private` **before the firs
 
 | Key under `server` | Meaning (default) |
 |---|---|
+| `personal` | `true` adds the author's shell, editor and AI tool settings (`false`) |
 | `dataDir` | Root of media, downloads, share and backups (`/mnt/data`) |
 | `dataDisk` | Filesystem UUID from `lsblk -f`, mounted on `dataDir`; empty = no disk, folders go on the system disk |
 | `configDir` | All app data, bind mounted (`~/docker`) |
@@ -129,14 +149,15 @@ Run the one-liner as your user. In order:
 1. Press Enter, then type your password (not asked if `sudo` needs none), then pick steps.
 2. **System packages** upgrades the system and installs everything. This takes a while. If the upgrade brought a new kernel, setup stops here: reboot and run `bash ~/.setup/bootstrap.sh`.
 3. The questions, which need you:
-   - **GitHub login:** open the URL on any device and enter the code.
+   - **GitHub login:** open the URL on any device and enter the code. The first time, also your git name and email.
+   - **Server settings**, unless your `config.json` already has them (see [Quick start](#quick-start)).
    - **SSH key passphrases**, and whether to upload the new keys.
    - **Tailscale login:** open the URL it prints.
    - Whether to **restore** a backup, when one is found or the data disk isn't mounted yet.
-4. The rest runs on its own: dotfiles, data disk, SSH, restore, the stack, backups, monitoring, Neovim, AI skills.
+4. The rest runs on its own: data disk, SSH, restore, the stack, backups, monitoring (with `server.personal`, also dotfiles, Neovim and AI skills).
 5. Afterwards, check that a new SSH login with your key works before closing the session, log in again (for `docker` without `sudo`), and finish the first-run pages listed under "What's next": AdGuard's wizard (keep its admin page on port 3000 there) and Portainer's admin user.
 
-`--yes` skips the logins and new keys. Re-run any time with `setup`.
+`--yes` skips the questions, logins and new keys. Re-run any time with `setup`.
 
 ### Ports
 
@@ -256,3 +277,7 @@ The Arch server gets the same ones except `vpn` and `pokemon-bg`.
 | `pokemon-bg` / Alt+Q | new Ghostty background |
 | `z <dir>` | jump to a frequent directory |
 | `update` | pull this repo, relink dotfiles, reload the shell |
+
+## License
+
+[MIT](LICENSE). `dotfiles/nvim` comes from the LazyVim starter and keeps its own [Apache-2.0 license](dotfiles/nvim/.config/nvim/LICENSE).

@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { loadConfig } from './lib/config.ts';
+import { isPersonal, loadConfig } from './lib/config.ts';
 import { resticEnv, serverProfiles } from './lib/server-env.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { backup, backupUnits, offsiteUnits } from './steps/backup.ts';
+import { ai } from './steps/ai.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
+import { dotfiles } from './steps/dotfiles.ts';
+import { gitSsh } from './steps/git-ssh.ts';
 import { DISK_SCRIPT, monitor } from './steps/monitor.ts';
-import { syncPlugins } from './steps/neovim.ts';
+import { neovim, syncPlugins } from './steps/neovim.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
-import { rebootNeeded } from './steps/system.ts';
+import { githubIdentity, privateFields } from './steps/private.ts';
+import { dataDisks, problems, serverQuestions, type Answers } from './steps/server.ts';
+import { catchUpPersonal, rebootNeeded, system } from './steps/system.ts';
 import { cloneUrl, containerNames, retryThrottled, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
 
@@ -416,4 +421,143 @@ test('offsite: the password is never generated, and credentials cannot replace t
     resticEnv(ctx.config, secrets, credentials),
     "# Written by setthemacup\nB2_ACCOUNT_ID='id'\nRESTIC_REPOSITORY='b2:bucket:path'\nRESTIC_PASSWORD='it'\\''s'\n",
   );
+});
+
+const ANSWERS: Answers = { dataDir: '~/data', dataDisk: '', profiles: 'media,files', sharerRepo: '', timezone: 'UTC', ntfyUrl: '', personal: false };
+
+/** A private config.json holding `content`, and a question phase that only counts */
+function questions(content?: object) {
+  const fixture = fake();
+  const file = join(fixture.ctx.home, 'private/config.json');
+  mkdirSync(join(fixture.ctx.home, 'private'));
+  if (content) writeFileSync(file, JSON.stringify(content));
+  let asked = 0;
+  const ask = async () => (asked++, ANSWERS);
+  return { ...fixture, file, ask, asked: () => asked };
+}
+
+test('server questions: none under --yes or with a server section', async () => {
+  for (const [yes, content] of [[true, {}], [false, { server: {} }]] as const) {
+    const q = questions(content);
+    q.ctx.yes = yes;
+    await serverQuestions(q.ctx, q.file, q.ask);
+    assert.equal(q.asked(), 0);
+    assert.equal(readFileSync(q.file, 'utf8'), JSON.stringify(content));
+  }
+});
+
+test('server questions: answers are merged into config.json, committed, and used at once', async () => {
+  const q = questions({ git: { name: 'kept' } });
+  mkdirSync(join(q.ctx.home, 'private/.git'));
+  await serverQuestions(q.ctx, q.file, q.ask);
+  assert.deepEqual(JSON.parse(readFileSync(q.file, 'utf8')), { git: { name: 'kept' }, server: ANSWERS });
+  assert.equal(q.ctx.config.server.dataDir, join(q.ctx.home, 'data'));
+  assert.equal(q.ctx.config.server.profiles, 'media,files');
+  assert.equal(loadConfig(q.ctx.home, [q.file], q.ctx.home).server.dataDir, q.ctx.config.server.dataDir);
+  assert.ok(q.ran.includes('git add config.json'));
+  assert.ok(q.ran.some((c) => c.includes('commit -qm Server settings')));
+  assert.ok(q.ran.includes('git push -q'));
+});
+
+test('server questions: a dry run writes nothing', async () => {
+  const q = questions();
+  q.ctx.dryRun = true;
+  await serverQuestions(q.ctx, q.file, q.ask);
+  assert.equal(q.asked(), 1);
+  assert.ok(!existsSync(q.file));
+  assert.deepEqual(q.ran, []);
+});
+
+test('server questions: data disks leave out the system, boot and swap filesystems', () => {
+  const device = (uuid: string | null, fstype: string | null, mountpoints: (string | null)[], parttype = '') => ({ uuid, fstype, size: '1T', label: null, parttype, mountpoints });
+  const json = JSON.stringify({
+    blockdevices: [
+      device(null, null, []),
+      device('root', 'btrfs', ['/home', '/']),
+      device('root', 'btrfs', [null]),
+      device('boot', 'vfat', ['/boot']),
+      device('esp', 'vfat', [null], 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'),
+      device('swap', 'swap', ['[SWAP]']),
+      device('locked', 'crypto_LUKS', [null]),
+      device('data', 'ext4', [null]),
+    ],
+  });
+  assert.deepEqual(dataDisks(json), [{ uuid: 'data', hint: '1T · ext4' }]);
+});
+
+test('server questions: answers are validated', () => {
+  for (const [key, good, bad] of [
+    ['dataDir', ['/mnt/data', '~/data'], ['', '/', 'data']],
+    ['sharerRepo', ['', 'me/sharer', 'git@github.com:me/sharer.git'], ['sharer', 'a b/c']],
+    ['timezone', ['UTC', 'Europe/London'], ['', 'Europe', 'Nowhere/City', '../etc/passwd']],
+    ['ntfyUrl', ['', 'https://ntfy.sh/topic'], ['ntfy.sh/topic', 'https://a b']],
+  ] as const) {
+    for (const v of good) assert.equal(problems[key](v), undefined, `${key} ${v}`);
+    for (const v of bad) assert.ok(problems[key](v), `${key} ${v}`);
+  }
+});
+
+test('private settings: a server asks only the git identity, filled in from GitHub', async () => {
+  assert.deepEqual(privateFields('linux').map((f) => f.key), ['GIT_NAME', 'GIT_EMAIL']);
+  assert.ok(privateFields('darwin').some((f) => f.key === 'SMB_SHARES'));
+  const { ctx } = fake(() => ({ stdout: 'octocat\t\n' }));
+  assert.deepEqual(await githubIdentity(ctx), { GIT_NAME: 'octocat', GIT_EMAIL: 'octocat@users.noreply.github.com' });
+});
+
+// The step code reads the real platform: server.personal only counts on Linux
+const linux = { skip: process.platform !== 'linux' };
+
+function personalFixture(personal: boolean) {
+  const fixture = fake();
+  fixture.ctx.repo = join(import.meta.dirname, '../..');
+  fixture.ctx.config.server.personal = personal;
+  fixture.ctx.env = { GIT_NAME: 'someone', GIT_EMAIL: '' };
+  return fixture;
+}
+const PERSONAL = /oh-my-zsh|stow|bin\/theme|pnpm add|chsh|nvim|skills/;
+
+test('personal: always on macOS, on a server only when set', () => {
+  const { ctx } = fake();
+  assert.ok(isPersonal(ctx.config, 'darwin'));
+  assert.ok(!isPersonal(ctx.config, 'linux'));
+});
+
+test('personal false: setup on the PATH for bash, and nothing personal', linux, async () => {
+  const { ctx, ran, failed } = personalFixture(false);
+  writeFileSync(join(ctx.home, '.bashrc'), '# mine');
+  for (const step of [system, dotfiles, neovim, ai]) await step.run(ctx);
+  await dotfiles.run(ctx);
+  assert.deepEqual(failed, []);
+  assert.deepEqual(ran.filter((c) => PERSONAL.test(c)), []);
+  assert.equal(readFileSync(join(ctx.home, '.bashrc'), 'utf8'), '# mine\n# setthemacup: the setup command\nexport PATH="$HOME/.local/bin:$PATH"\n');
+  assert.equal(readlinkSync(join(ctx.home, '.local/bin/setup')), join(ctx.repo, 'bin/setup'));
+  assert.ok(!existsSync(join(ctx.home, '.local/bin/theme')));
+  for (const step of [dotfiles, neovim, ai]) assert.equal((await step.check(ctx)).state, 'done', step.id);
+});
+
+test('personal true: dotfiles, theme, pi, zsh, plugins and skills as before', linux, async () => {
+  const { ctx, ran } = personalFixture(true);
+  for (const step of [system, dotfiles, neovim, ai]) await step.run(ctx);
+  for (const want of [/ohmyzsh/, /bin\/theme/, /^pnpm add --global/, /chsh -s/, /^nvim/, /skills/]) assert.ok(ran.some((c) => want.test(c)), String(want));
+  assert.ok(!existsSync(join(ctx.home, '.bashrc')));
+});
+
+test('personal turned on after the system step ran: pi and zsh are caught up, once', linux, async () => {
+  const { ctx, ran } = personalFixture(false);
+  await system.run(ctx);
+  await catchUpPersonal(ctx);
+  assert.ok(!ran.some((c) => PERSONAL.test(c)));
+  ctx.config.server.personal = true;
+  await catchUpPersonal(ctx);
+  await catchUpPersonal(ctx);
+  assert.equal(ran.filter((c) => c.startsWith('pnpm add') || c.includes('chsh')).length, 2);
+});
+
+test('personal false: git reads the identity without the stowed config, and no ssh config', linux, async () => {
+  const { ctx, ran } = personalFixture(false);
+  ctx.env = { GIT_NAME: 'someone', GIT_EMAIL: 'someone@example.com' };
+  ctx.dryRun = true;
+  await gitSsh.run(ctx);
+  assert.ok(ran.includes('git config --global --add include.path ~/.gitconfig.local'));
+  assert.ok(!ran.some((c) => c.startsWith('stow')));
 });

@@ -41,15 +41,26 @@ async function ghLogin(ctx: Ctx): Promise<string> {
   return (await ctx.sh.capture('gh', ['api', 'user', '--jq', '.login'])).stdout.trim();
 }
 
+/** A server needs only the git identity; the rest of FIELDS is for a Mac */
+export const privateFields = (platform: NodeJS.Platform) => (platform === 'linux' ? FIELDS.filter((f) => ['GIT_NAME', 'GIT_EMAIL'].includes(f.key)) : FIELDS);
+
+/** The logged-in account as the default git identity; the noreply address when none is public */
+export async function githubIdentity(ctx: Ctx): Promise<Record<string, string>> {
+  const r = await ctx.sh.capture('gh', ['api', 'user', '--jq', '[.login, .email // ""] | @tsv']);
+  const [login = '', email = ''] = r.ok ? r.stdout.trim().split('\t') : [];
+  return login ? { GIT_NAME: login, GIT_EMAIL: email || `${login}@users.noreply.github.com` } : {};
+}
+
 /** No private repo yet: ask for the values, write private.env, publish it as a new private repo. */
 async function createFromPrompts(ctx: Ctx, repo: string): Promise<void> {
   if (ctx.yes) throw new Error(`no ${repo} on GitHub and --yes can't ask for values; run \`setup --only private\``);
   p.note(`No ${repo} on GitHub yet. Answer once; it's saved privately and restored on every other ${process.platform === 'darwin' ? 'Mac' : 'machine'}.`, 'Private settings');
+  const known = process.platform === 'linux' ? await githubIdentity(ctx) : {};
   const values: Record<string, string> = {};
-  for (const f of FIELDS) {
+  for (const f of privateFields(process.platform)) {
     const answer = await p.text({
       message: f.message,
-      initialValue: f.initial?.replace('$HOME', ctx.home) ?? '',
+      initialValue: known[f.key] ?? f.initial?.replace('$HOME', ctx.home) ?? '',
       validate: (v) => (f.required && !v?.trim() ? 'Required' : undefined),
     });
     if (p.isCancel(answer)) throw new Error('cancelled');
@@ -70,7 +81,7 @@ export const privateSettings: Step = {
   summary: 'Restore private.env, VPN gateways and local aliases from your private GitHub repo',
   details: [
     `Logs in with gh (on a server without a browser: open the URL on any device and enter the code), then clones <you>/${PRIVATE_REPO_NAME} (private) to ~/.config/setthemacup over HTTPS`,
-    'No such repo yet: asks for each value once, then creates the private repo from your answers',
+    'No such repo yet: asks for each value once (a server only for git name and email, filled in from GitHub), then creates the private repo from your answers',
     'Already cloned: pulls the latest',
     'Links local.zsh into ~/.config/zsh; on macOS the daily sync commits and pushes any changes',
   ],

@@ -14,8 +14,9 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
-  /** Home server (Linux). dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated. */
+  /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated. */
   server: {
+    personal: boolean;
     dataDir: string;
     dataDisk: string;
     configDir: string;
@@ -43,6 +44,7 @@ const DEFAULTS: Config = {
   flowd: { journalRemote: '', machine: 'macbook', privateJournalVaultDir: '' },
   features: { flowd: false, vpn: false, pokemon: false, display: false, piNotifyIcon: false, claudeTmux: false },
   server: {
+    personal: false,
     dataDir: '/mnt/data',
     dataDisk: '',
     configDir: '~/docker',
@@ -56,6 +58,9 @@ const DEFAULTS: Config = {
     resticPaths: '',
   },
 };
+
+/** Whether this machine gets the author's personal setup: always on macOS, on a server only with server.personal */
+export const isPersonal = ({ server }: Config, platform: NodeJS.Platform = process.platform) => platform !== 'linux' || server.personal;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

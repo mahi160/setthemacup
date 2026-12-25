@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { agent, installTimer } from './lib/autopull.ts';
-import { loadConfig } from './lib/config.ts';
+import { isPersonal, loadConfig } from './lib/config.ts';
 import { link, readText, isSymlinkTo, exists } from './lib/fs.ts';
 import * as launchd from './lib/launchd.ts';
 import type { Logger } from './lib/log.ts';
@@ -50,7 +50,7 @@ export async function relink(ctx: Ctx, marker: string, platform: NodeJS.Platform
   const seen = readText(marker)?.trim();
   if (seen === head) return [];
   const blocked: string[] = [];
-  if (seen && (await git('diff', '--name-only', '--diff-filter=AR', seen, head, '--', 'dotfiles', 'bin'))) {
+  if (seen && isPersonal(ctx.config, platform) && (await git('diff', '--name-only', '--diff-filter=AR', seen, head, '--', 'dotfiles', 'bin'))) {
     for (const [pkg, opts] of packages(platform)) {
       const { conflicts } = await plan(ctx, pkg, opts);
       if (conflicts.length) blocked.push(...conflicts);

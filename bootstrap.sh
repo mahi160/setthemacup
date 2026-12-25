@@ -49,7 +49,7 @@ $(bold "  setthemacup — Arch server setup")
   You answer a few questions in the first minutes, then it runs on its own:
     1. Your password, once (not asked if sudo needs none)
     2. A checklist of what to set up
-    3. GitHub login, SSH key passphrases
+    3. GitHub login, a few server questions, SSH key passphrases
 
   Every detail: $DOCS_URL
 

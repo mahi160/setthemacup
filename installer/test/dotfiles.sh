@@ -3,12 +3,23 @@
 set -euo pipefail
 cd ~/.setup
 
-bash bootstrap.sh --only dotfiles --yes </dev/null >/tmp/run.log 2>&1 || { tail -c 4000 /tmp/run.log; exit 1; }
-sed -n '/Summary/,$p' /tmp/run.log
-if ! grep -qF 'All set.' /tmp/run.log; then
-  tail -c 4000 /tmp/run.log
-  exit 1
-fi
+run() {
+  bash bootstrap.sh --only dotfiles --yes </dev/null >/tmp/run.log 2>&1 || { tail -c 4000 /tmp/run.log; exit 1; }
+  sed -n '/Summary/,$p' /tmp/run.log
+  if ! grep -qF 'All set.' /tmp/run.log; then
+    tail -c 4000 /tmp/run.log
+    exit 1
+  fi
+}
+
+# Without server.personal: nothing of the author's, but `setup` works from bash
+run
+[[ ! -e ~/.zshrc && ! -e ~/.oh-my-zsh && ! -e ~/.local/bin/theme && "$(getent passwd tester)" != */zsh ]]
+env -u SETTHEMACUP PATH=/usr/bin bash -lic 'setup --help' </dev/null >/dev/null
+
+mkdir -p ~/.config/setthemacup
+echo '{"server":{"personal":true}}' >~/.config/setthemacup/config.json
+run
 
 [[ -L ~/.zshrc && -L ~/.local/bin/theme && ! -e ~/.config/ghostty ]]
 # A login shell on a terminal must start silently; its status is just the last test in .zshrc
