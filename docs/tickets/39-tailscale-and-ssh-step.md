@@ -12,7 +12,6 @@
 2. `prepare`: `tailscale up` if logged out (prints a URL).
 3. Add the keys from `https://github.com/<git.name>.keys` to `authorized_keys` without removing any.
 4. **Only if `authorized_keys` is non-empty**, write `/etc/ssh/sshd_config.d/50-keys-only.conf` (`PasswordAuthentication no`, `PermitRootLogin no`), check with `sshd -t`, reload.
-5. If profile `sharer` is on: `tailscale serve --bg 8080`. If Funnel is on, turn it off and warn.
 
 ## Done when
 - [x] Test: no keys → password login is never disabled.

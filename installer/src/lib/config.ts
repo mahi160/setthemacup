@@ -14,17 +14,15 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
-  /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir and shareDir mean folders under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated. */
+  /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir means a folder under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated. */
   server: {
     personal: boolean;
     dataDir: string;
     dataDisk: string;
     configDir: string;
     backupDir: string;
-    shareDir: string;
     timezone: string;
     profiles: string;
-    sharerRepo: string;
     ntfyUrl: string;
     resticRepo: string;
     resticPaths: string;
@@ -49,10 +47,8 @@ const DEFAULTS: Config = {
     dataDisk: '',
     configDir: '~/docker',
     backupDir: '',
-    shareDir: '',
     timezone: 'UTC',
-    profiles: 'media,arr,books,ai,infra,files,sharer',
-    sharerRepo: '',
+    profiles: 'media,arr,books,ai,infra,files',
     ntfyUrl: '',
     resticRepo: '',
     resticPaths: '',

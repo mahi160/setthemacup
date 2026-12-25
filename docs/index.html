@@ -240,7 +240,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Server settings <code class="step-id">--only server</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Asks for the data folder and disk, services, timezone, ntfy URL and whether to add the author’s settings</p>
-          <ul><li>Only when the private <code>config.json</code> has no <code>server</code> section, and not under <code>--yes</code>; to be asked again, remove the section and run <code>setup --only server</code></li><li>Asks: data folder, data disk (an existing filesystem or none; never formatted), services, sharer repo, timezone, ntfy URL, and the author’s shell, editor and AI tool settings (default no, <code>server.personal</code>)</li><li>Saves the answers to <code>~/.config/setthemacup/config.json</code>, keeping other keys, then commits and pushes the private repo</li></ul>
+          <ul><li>Only when the private <code>config.json</code> has no <code>server</code> section, and not under <code>--yes</code>; to be asked again, remove the section and run <code>setup --only server</code></li><li>Asks: data folder, data disk (an existing filesystem or none; never formatted), services, timezone, ntfy URL, and the author’s shell, editor and AI tool settings (default no, <code>server.personal</code>)</li><li>Saves the answers to <code>~/.config/setthemacup/config.json</code>, keeping other keys, then commits and pushes the private repo</li></ul>
           <p class="needs">Pulls in <span><code>git</code></span></p>
         </div>
       </li>
@@ -276,7 +276,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Tailscale + SSH <code class="step-id">--only access</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Tailscale login, SSH server with your GitHub keys, password login off</p>
-          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys of the GitHub account you logged in to (<code>github.com/&lt;login&gt;.keys</code>) to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With the <code>sharer</code> profile and <code>server.sharerRepo</code> set: <code>tailscale serve</code> for port 8080 (tailnet only); Funnel is turned off if on</li></ul>
+          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys of the GitHub account you logged in to (<code>github.com/&lt;login&gt;.keys</code>) to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li></ul>
           
         </div>
       </li>
@@ -294,7 +294,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Server stack <code class="step-id">--only stack</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Docker and the home server containers from server/compose.yml</p>
-          <ul><li>Stops if the data disk is not mounted, the media folders are missing, or another stack owns a container of the same name</li><li>Enables Docker and adds you to the <code>docker</code> group</li><li>Writes <code>~/.local/state/setthemacup/server.env</code> (0600); new secrets are saved and pushed to the private repo</li><li>Clones or fast-forwards <code>server.sharerRepo</code> (without it, the <code>sharer</code> profile is left out) and creates missing config folders</li><li>Sets <code>ip_nonlocal_bind</code>; with <code>infra</code>, frees port 53 from systemd-resolved</li><li><code>docker compose up -d</code> for the profiles in <code>server.profiles</code>, and a weekly prune of unused images</li></ul>
+          <ul><li>Stops if the data disk is not mounted, the media folders are missing, or another stack owns a container of the same name</li><li>Enables Docker and adds you to the <code>docker</code> group</li><li>Writes <code>~/.local/state/setthemacup/server.env</code> (0600)</li><li>Creates missing config folders</li><li>Sets <code>ip_nonlocal_bind</code>; with <code>infra</code>, frees port 53 from systemd-resolved</li><li><code>docker compose up -d</code> for the profiles in <code>server.profiles</code>, and a weekly prune of unused images</li></ul>
           
         </div>
       </li>

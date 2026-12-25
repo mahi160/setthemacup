@@ -84,7 +84,7 @@ Run the command above. It asks:
 - your password, and which steps to run;
 - a GitHub login, and your git name and email the first time;
 - the data folder, and the data disk (one that already has files on it, or none; nothing is formatted);
-- which services to run, and the sharer source repo if you pick `sharer`;
+- which services to run;
 - your timezone, and an ntfy URL if you want messages;
 - whether to install the author's shell, editor and AI tool settings (default: no);
 - SSH key passphrases and a Tailscale login.
@@ -98,7 +98,7 @@ The author's settings (zsh, dotfiles, theme, helper commands, auto-update from G
 - A minimal Arch install with networking.
 - A normal user (not root) who can `sudo`.
 - A GitHub account that already has the public SSH key of the computer you connect from. Setup copies the keys of the account you log in to; without one from another machine, password login stays on.
-- A Tailscale account. For the `sharer` profile, Serve (HTTPS certificates) must be enabled on the tailnet.
+- A Tailscale account.
 - A data disk, optional, **already formatted**. Setup only mounts it: it never formats, partitions or deletes.
 - A fixed LAN address (a DHCP reservation). It is written into the stack's env file; if it changes, run `setup --only stack`.
 
@@ -114,10 +114,8 @@ You don't have to write anything by hand: the first run asks and saves a `config
     "dataDisk": "00000000-0000-0000-0000-000000000000",
     "configDir": "~/docker",
     "backupDir": "",
-    "shareDir": "",
     "timezone": "Etc/UTC",
-    "profiles": "media,arr,books,ai,infra,files,sharer",
-    "sharerRepo": "your-github-username/your-sharer-repo",
+    "profiles": "media,arr,books,ai,infra,files",
     "ntfyUrl": "https://ntfy.example.com/your-topic",
     "resticRepo": "s3:s3.example.com/your-bucket",
     "resticPaths": ""
@@ -128,19 +126,17 @@ You don't have to write anything by hand: the first run asks and saves a `config
 | Key under `server` | Meaning (default) |
 |---|---|
 | `personal` | `true` adds the author's shell, editor and AI tool settings (`false`) |
-| `dataDir` | Root of media, downloads, share and backups (`/mnt/data`) |
+| `dataDir` | Root of media, downloads and backups (`/mnt/data`) |
 | `dataDisk` | Filesystem UUID from `lsblk -f`, mounted on `dataDir`; empty = no disk, folders go on the system disk |
 | `configDir` | All app data, bind mounted (`~/docker`) |
 | `backupDir` | Empty = `<dataDir>/Backup/homelab` |
-| `shareDir` | What sharer serves; empty = `<dataDir>/Share` |
 | `timezone` | For the containers (`UTC`) |
-| `profiles` | Which parts of the stack run: `media`, `arr`, `books`, `ai`, `infra`, `files`, `sharer` (all) |
-| `sharerRepo` | `owner/name` of the sharer source; empty leaves `sharer` out, `tailscale serve` included |
+| `profiles` | Which parts of the stack run: `media`, `arr`, `books`, `ai`, `infra`, `files` (all) |
 | `ntfyUrl` | Where failed backups and disk warnings are sent; empty = no messages |
 | `resticRepo` | A [restic repository](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) for off-site backups, or `rclone:<remote>:<path>` ([below](#google-drive--onedrive--dropbox)); empty = none |
 | `resticPaths` | Extra folders to upload, comma-separated |
 
-Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once on the first run; a `git` block in `config.json` overrides it. `ADMIN_PASSWORD` and `SESSION_SECRET` for sharer are generated into `server-secrets.env` in the same private repo.
+Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once on the first run; a `git` block in `config.json` overrides it.
 
 ### First run
 
@@ -178,13 +174,12 @@ Run the one-liner as your user. In order:
 | Open WebUI | `ai` | 1234 | LAN, tailnet |
 | Ollama | `ai` | 11434 | localhost only |
 | SFTPGo (web) | `files` | 38427 | LAN, tailnet |
-| Sharer | `sharer` | 8080 on localhost, served over HTTPS by `tailscale serve` | tailnet only |
 
 Ports marked "LAN, tailnet" listen on every interface, and Docker's rules bypass a host firewall. Some have no password (Transmission by default, FlareSolverr), so never forward them from your router. Tailscale Funnel is never enabled.
 
 ### Backups and restore
 
-Every day at 03:30 the stack's containers are stopped, `configDir` is archived to `configs_<date>.tar.gz` in the backup folder (root only, newest 7 kept), and they are started again. Media, shares, caches, logs, Ollama models, what can be downloaded or generated again (posters, trickplay images, Jellyfin subtitles, attachments and people metadata) and AdGuard's DNS query history (`querylog.json*`) are not in it, and by default the archive is on the data disk: set up the off-site backup below if you need to survive that disk. Run one now with `sudo systemctl start setthemacup-backup`.
+Every day at 03:30 the stack's containers are stopped, `configDir` is archived to `configs_<date>.tar.gz` in the backup folder (root only, newest 7 kept), and they are started again. Media, caches, logs, Ollama models, what can be downloaded or generated again (posters, trickplay images, Jellyfin subtitles, attachments and people metadata) and AdGuard's DNS query history (`querylog.json*`) are not in it, and by default the archive is on the data disk: set up the off-site backup below if you need to survive that disk. Run one now with `sudo systemctl start setthemacup-backup`.
 
 Restore happens by itself in the **Restore** step: when `configDir` is missing or has no files and the backup folder has an archive, it asks, then unpacks the newest usable one.
 
@@ -197,7 +192,7 @@ Restore happens by itself in the **Restore** step: when `configDir` is missing o
 With `resticRepo` set, each successful backup is followed by a [restic](https://restic.net) upload of the newest archive in the backup folder and of `resticPaths`, keeping 7 daily and 4 weekly snapshots. It runs after the containers are back up, and a failure leaves the local archives alone; it is sent to `ntfyUrl` when that is set.
 
 1. Choose a repository password and keep a copy outside this server (a password manager). **Without it the backup cannot be restored**; setup never generates it.
-2. In `~/.config/setthemacup/`, add `RESTIC_PASSWORD="..."` to `server-secrets.env`. A backend that needs credentials gets them in `restic.env` next to it, for example `AWS_ACCESS_KEY_ID="..."` and `AWS_SECRET_ACCESS_KEY="..."` (S3), or `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` (B2). Commit and push both.
+2. In `~/.config/setthemacup/`, add `RESTIC_PASSWORD="..."` to `server-secrets.env` (create it if missing). A backend that needs credentials gets them in `restic.env` next to it, for example `AWS_ACCESS_KEY_ID="..."` and `AWS_SECRET_ACCESS_KEY="..."` (S3), or `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` (B2). Commit and push both.
 3. `setup --only system,backup`. It opens the repository, creating it if there is none.
 
 Upload now with `sudo systemctl start setthemacup-offsite`. The journal only has restic's exit status, since its messages can name the repository; to see them, or to list snapshots:
@@ -237,14 +232,13 @@ For Google Drive, choose the scope `drive.file` (rclone only sees files it creat
 
 The plan is in [ticket 46](docs/tickets/46-migrate-current-server.md); it has not been run yet. In short, for the old `homelab-stack`:
 
-1. Take a fresh backup, and copy the named volumes (`docker volume ls`; `portainer_data`, `ollama-webui-data`, and sharer's).
+1. Take a fresh backup, and copy the named volumes (`docker volume ls`; `portainer_data`, `ollama-webui-data`).
 2. Set the private values above, with `configDir` pointing at the old app data.
-3. To keep sharer logins and links, put its old values in `~/.config/setthemacup/server-secrets.env` (0600) first, as `ADMIN_PASSWORD="..."` and `SESSION_SECRET="..."`.
-4. `setup --dry-run`, and read what it would do.
-5. Stop the old stacks with `docker compose down` (**without** `-v`). Setup refuses to start while another stack owns containers with the same names.
-6. Copy each volume into `configDir/portainer`, `configDir/ollama-webui` or `configDir/sharer`, for example `docker run --rm -v portainer_data:/from:ro -v "$HOME/docker/portainer":/to alpine cp -a /from/. /to/`. Then run `setup`.
-7. Remove the old timers: `systemctl --user disable --now config-backup.timer docker-cleanup.timer`.
-8. Keep the old volumes and folder for two weeks.
+3. `setup --dry-run`, and read what it would do.
+4. Stop the old stacks with `docker compose down` (**without** `-v`). Setup refuses to start while another stack owns containers with the same names.
+5. Copy each volume into `configDir/portainer` or `configDir/ollama-webui`, for example `docker run --rm -v portainer_data:/from:ro -v "$HOME/docker/portainer":/to alpine cp -a /from/. /to/`. Then run `setup`.
+6. Remove the old timers: `systemctl --user disable --now config-backup.timer docker-cleanup.timer`.
+7. Keep the old volumes and folder for two weeks.
 
 ## Layout
 

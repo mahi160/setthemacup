@@ -49,7 +49,7 @@ jobs:
       - name: Compose file
         run: |
           docker compose --env-file ../server/env.example -f ../server/compose.yml config -q
-          for profile in media arr books ai infra files sharer; do
+          for profile in media arr books ai infra files; do
             COMPOSE_PROFILES=$profile docker compose --env-file ../server/env.example -f ../server/compose.yml config -q
           done
           node --test src/server-env.test.ts

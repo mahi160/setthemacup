@@ -14,10 +14,10 @@ curl -fsSL https://raw.githubusercontent.com/mahi160/setthemacup/main/bootstrap.
 ## Decisions
 - **One repo.** The server is a second platform of this installer, not a new project. macOS behaviour must not change.
 - **Steps** declare `platforms`. Linux means Arch server.
-- **Stack:** one `server/compose.yml` with compose profiles `media, arr, books, ai, infra, files, sharer`.
+- **Stack:** one `server/compose.yml` with compose profiles `media, arr, books, ai, infra, files`.
 - **State:** all app data is a bind mount under `server.configDir`. No named volumes.
 - **Restore:** if `configDir` is empty and a backup exists, restore it; otherwise start fresh.
-- **Exposure:** LAN and tailnet, except Ollama (localhost) and sharer (tailnet only, via `tailscale serve`). Funnel is never enabled.
+- **Exposure:** LAN and tailnet, except Ollama (localhost). Funnel is never enabled.
 - **Private values** (IPs, disk UUID, paths that identify me, secrets, private repo names) live in `<login>/setthemacup-private`. This repo is public.
 - **Never format, partition or delete user data.** The installer only mounts.
 
@@ -35,7 +35,7 @@ You are probably working **on the live server**.
 
 ## Tickets
 Foundation
-- [x] [28 — Clean tree, publish sharer, record private values](28-human-prerequisites.md) · human
+- [x] [28 — Clean tree, record private values](28-human-prerequisites.md) · human
 - [x] [29 — Tests pass on Linux](29-tests-on-linux.md) · S
 - [x] [30 — Arch test container and CI](30-arch-test-container-and-ci.md) · M
 - [x] [31 — Platform support in the runner](31-platform-support.md) · M

@@ -69,9 +69,9 @@ Run order is `installer/src/steps/index.ts`. Homebrew (macOS) or System packages
 | `dotfiles` | Dotfiles + theme | both | oh-my-zsh + plugins, stow packages (conflicts → `~/.setup-backup/<date>/`), theme links |
 | `git` | Git + SSH | both | `~/.gitconfig.local` (identity + work `includeIf`), stow ssh, keys with passphrase, optional `gh` upload |
 | `disk` | Data disk | Arch | mount `server.dataDisk` by UUID (fstab `nofail`), create missing data folders; never formats |
-| `access` | Tailscale + SSH | Arch | sshd + tailscaled, `tailscale up`, GitHub keys, password login off only with a key from another machine, `tailscale serve` for sharer |
+| `access` | Tailscale + SSH | Arch | sshd + tailscaled, `tailscale up`, GitHub keys, password login off only with a key from another machine |
 | `restore` | Restore | Arch | newest `configs_*.tar.gz` into an empty `server.configDir` |
-| `stack` | Server stack | Arch | Docker, env file + secrets, sharer source, `compose up -d`, weekly image prune |
+| `stack` | Server stack | Arch | Docker, env file, `compose up -d`, weekly image prune |
 | `backup` | Backups | Arch | root-owned copy of `server/backup.sh`, daily timer, 7 kept; with `server.resticRepo`, `server/offsite.sh` uploads with restic after it |
 | `monitor` | Monitoring | Arch | `smartd`, monthly btrfs scrub, ntfy messages when `server.ntfyUrl` is set |
 | `nvim` | Neovim | both | LazyVim headless sync + clean |
@@ -108,7 +108,7 @@ cd installer && pnpm run test:arch   # Arch container: dry run, backup/restore, 
 
 The server steps and `server/compose.yml`; user docs are in `README.md`. You may be working **on the live server**: run the installer only with `--dry-run` or in the test container, and never `sudo`, `systemctl`, `tailscale` or `docker compose up/down/stop` against the host.
 
-- **Exposure:** LAN and tailnet, except Ollama (`127.0.0.1`) and sharer (`127.0.0.1`, published to the tailnet by `tailscale serve`). Never enable Funnel
+- **Exposure:** LAN and tailnet, except Ollama (`127.0.0.1`). Never enable Funnel
 - **State:** all app data is a bind mount under `server.configDir`. No named volumes
 - **Disks:** never format, partition or delete user data. The installer only mounts
 - **Root:** anything root runs on a timer or event is an installed root-owned file, never a file in the repo or the home folder

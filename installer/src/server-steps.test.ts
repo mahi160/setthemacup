@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { isPersonal, loadConfig } from './lib/config.ts';
-import { resticEnv, serverProfiles } from './lib/server-env.ts';
-import { access, funnelOn, keyBlob } from './steps/access.ts';
+import { resticEnv } from './lib/server-env.ts';
+import { access, keyBlob } from './steps/access.ts';
 import { backup, backupUnits, offsiteUnits } from './steps/backup.ts';
 import { ai } from './steps/ai.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
@@ -18,7 +18,7 @@ import { restore, restoreFailed } from './steps/restore.ts';
 import { githubIdentity, privateFields } from './steps/private.ts';
 import { dataDisks, problems, serverQuestions, type Answers } from './steps/server.ts';
 import { catchUpPersonal, rebootNeeded, system } from './steps/system.ts';
-import { cloneUrl, containerNames, retryThrottled, stack } from './steps/stack.ts';
+import { containerNames, retryThrottled, stack } from './steps/stack.ts';
 import type { Ctx } from './types.ts';
 
 const UUID = '0b1c2d3e-0000-4000-8000-000000000001';
@@ -71,13 +71,6 @@ test("kernel: a reboot is needed only when the running kernel's modules are gone
   assert.ok(rebootNeeded('6.1.1-arch1-1', modules));
   // A container has no modules at all
   assert.ok(!rebootNeeded('6.1.1-arch1-1', join(modules, 'absent')));
-});
-
-test('funnel: found in the background and foreground config', () => {
-  assert.ok(funnelOn({ AllowFunnel: { 'h:443': true } }));
-  assert.ok(funnelOn({ Foreground: { x: { AllowFunnel: { 'h:443': true } } } }));
-  assert.ok(!funnelOn({ Web: {}, AllowFunnel: { 'h:443': false } }));
-  assert.ok(!funnelOn({}));
 });
 
 /** A ctx on a temp home whose commands are only recorded; `reply` fakes their output */
@@ -171,25 +164,6 @@ test('access: a failing sshd -t or an ineffective drop-in is removed, without a 
   }
 });
 
-test('access: Funnel is reset before serving', async () => {
-  const funnel = (c: string) => (c === 'tailscale serve status --json' ? { stdout: '{"AllowFunnel":{"h:443":true}}' } : github('')(c));
-  const { ctx, ran, warnings } = fake(funnel, { profiles: 'arr, sharer', sharerRepo: 'me/sharer' });
-  await access.run(ctx);
-  assert.deepEqual(ran.filter((c) => c.includes('tailscale ') && !c.includes('systemctl')), ['sudo -A tailscale funnel reset', 'sudo -A timeout 30 tailscale serve --bg 8080']);
-  assert.match(warnings.join(), /Funnel was on/);
-});
-
-test('sharer: without a repo, neither the stack nor tailscale serve has it', async () => {
-  const { ctx, ran, warnings } = fake(github(''), { profiles: 'arr,sharer' });
-  await access.run(ctx);
-  assert.ok(!ran.some((c) => c.includes('tailscale serve')));
-  assert.deepEqual(serverProfiles(ctx.config), ['arr']);
-  ctx.config.server.dataDir = serverFolders();
-  ctx.repo = join(import.meta.dirname, '../..');
-  await stack.run(ctx);
-  assert.match(warnings.join(), /leaving out the sharer profile/);
-});
-
 test('disk: a missing data disk creates nothing', async () => {
   const { ctx, ran, failed } = fake((c) => (c.startsWith('findmnt') ? { ok: false } : {}), { dataDisk: UUID, dataDir: '/nonexistent/data' });
   await disk.run(ctx);
@@ -231,12 +205,9 @@ test('stack: a container of the same name from another stack stops it before up'
   assert.ok(!ran.some((c) => / (rm|stop|down) /.test(c)));
 });
 
-test('stack: container names of the enabled profiles, and clone addresses', () => {
+test('stack: container names of the enabled profiles', () => {
   const compose = readFileSync(join(import.meta.dirname, '../../server/compose.yml'), 'utf8');
-  assert.deepEqual(containerNames(compose, ['books', 'sharer']), ['calibre', 'calibre-web', 'sharer']);
-  for (const repo of ['me/sharer', 'git@github.com:me/sharer.git', 'https://github.com/me/sharer.git']) {
-    assert.equal(cloneUrl(repo), 'https://github.com/me/sharer.git');
-  }
+  assert.deepEqual(containerNames(compose, ['books', 'files']), ['calibre', 'calibre-web', 'sftpgo']);
 });
 
 test('stack: a throttled pull is retried, a few times only; other failures are not', async () => {
@@ -424,7 +395,7 @@ test('offsite: the password is never generated, and credentials cannot replace t
   );
 });
 
-const ANSWERS: Answers = { dataDir: '~/data', dataDisk: '', profiles: 'media,files', sharerRepo: '', timezone: 'UTC', ntfyUrl: '', personal: false };
+const ANSWERS: Answers = { dataDir: '~/data', dataDisk: '', profiles: 'media,files', timezone: 'UTC', ntfyUrl: '', personal: false };
 
 /** A private config.json holding `content`, and a question phase that only counts */
 function questions(content?: object) {
@@ -489,7 +460,6 @@ test('server questions: data disks leave out the system, boot and swap filesyste
 test('server questions: answers are validated', () => {
   for (const [key, good, bad] of [
     ['dataDir', ['/mnt/data', '~/data'], ['', '/', 'data']],
-    ['sharerRepo', ['', 'me/sharer', 'git@github.com:me/sharer.git'], ['sharer', 'a b/c']],
     ['timezone', ['UTC', 'Europe/London'], ['', 'Europe', 'Nowhere/City', '../etc/passwd']],
     ['ntfyUrl', ['', 'https://ntfy.sh/topic'], ['ntfy.sh/topic', 'https://a b']],
   ] as const) {

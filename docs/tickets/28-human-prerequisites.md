@@ -1,4 +1,4 @@
-# Clean tree, publish sharer, record private values
+# Clean tree, record private values
 
 - **Status:** done
 - **Owner:** human
@@ -9,10 +9,9 @@
 ## Do
 1. Review the uncommitted changes in `~/.setup`; commit or discard them. Agents need a clean tree.
 2. Commit these tickets.
-3. Put the `sharer` source in a private GitHub repo. Check `.env` and `data/` stay ignored.
-4. Commit and push the old stack's repo to a private remote, as a fallback.
-5. In the private values repo (`server.md`), note (used by ticket 36): data disk UUID (`lsblk -f`), data mount point, config dir, timezone, sharer repo.
+3. Commit and push the old stack's repo to a private remote, as a fallback.
+4. In the private values repo (`server.md`), note (used by ticket 36): data disk UUID (`lsblk -f`), data mount point, config dir, timezone.
 
 ## Done when
 - [x] `git -C ~/.setup status --short` prints nothing.
-- [x] sharer and the old stack are on GitHub.
+- [x] The old stack is on GitHub.

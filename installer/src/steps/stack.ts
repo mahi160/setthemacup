@@ -2,11 +2,9 @@ import { chmodSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
-import { SERVER_SECRETS, SHARER_SRC, serverEnv, serverPaths, serverProfiles, serverSecrets } from '../lib/server-env.ts';
-import { pushPrivate } from '../lib/sync.ts';
+import { serverEnv, serverPaths, serverProfiles } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
 import { missingDirs, mountedUuid } from './disk.ts';
-import { PRIVATE_DIR, git } from './private.ts';
 import { restoreFailed } from './restore.ts';
 
 const PROJECT = 'homelab-stack';
@@ -43,7 +41,6 @@ const CONFIG_DIRS: Record<string, string[]> = {
   ai: ['ollama', 'ollama-webui'],
   infra: ['adguard/work', 'adguard/conf', 'portainer'],
   files: ['sftpgo'],
-  sharer: ['sharer'],
 };
 /** The sftpgo image runs as this user whatever puid is */
 const SFTPGO_UID = 1000;
@@ -95,8 +92,8 @@ async function checkData(ctx: Ctx): Promise<void> {
   if (dataDisk && (await mountedUuid(ctx, dataDir))?.toLowerCase() !== dataDisk.toLowerCase()) {
     refuse(ctx, `the data disk (server.dataDisk) is not mounted on ${dataDir}; run \`setup --only disk\``);
   }
-  const { movies, series, books, music, downloads, new: incoming, share_dir } = paths;
-  const needed = [movies, series, books, music, downloads, incoming, ...(serverProfiles(ctx.config).includes('sharer') ? [share_dir] : [])];
+  const { movies, series, books, music, downloads, new: incoming } = paths;
+  const needed = [movies, series, books, music, downloads, incoming];
   const missing = needed.filter((d) => !exists(d));
   if (missing.length) refuse(ctx, `missing folders: ${missing.join(', ')}; run \`setup --only disk\``);
 }
@@ -127,24 +124,6 @@ async function checkContainers(ctx: Ctx, enabled: string[]): Promise<void> {
   }
 }
 
-/** `owner/name` and GitHub SSH addresses over HTTPS, where gh can authenticate */
-export const cloneUrl = (repo: string) =>
-  /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}.git` : repo.replace(/^(ssh:\/\/)?git@github\.com[:/]/, 'https://github.com/');
-
-async function sharerSource(ctx: Ctx, progress: (m: string) => void): Promise<string> {
-  if (!exists(join(SHARER_SRC, '.git'))) {
-    await git(ctx, ['clone', '--progress', cloneUrl(ctx.config.server.sharerRepo), SHARER_SRC], progress);
-    return 'cloned';
-  }
-  try {
-    await git(ctx, ['-C', SHARER_SRC, 'pull', '--ff-only', '--quiet'], progress);
-    return 'up to date';
-  } catch {
-    ctx.warn(`Could not fast-forward ${SHARER_SRC}; building it as it is.`);
-    return 'left as it is';
-  }
-}
-
 async function lanIp(ctx: Ctx): Promise<string | undefined> {
   const r = await ctx.sh.capture('ip', ['-4', '-j', 'route', 'get', '1.1.1.1']);
   return r.ok ? (JSON.parse(r.stdout || '[]') as { prefsrc?: string }[])[0]?.prefsrc : undefined;
@@ -166,24 +145,15 @@ async function writeEnv(ctx: Ctx, enabled: string[]): Promise<string> {
     renderDevice: exists(device) ? device : '/dev/null',
   };
 
-  const secrets = serverSecrets(ctx);
-  const changed = await ctx.sh.capture('git', ['status', '--porcelain', '--', SERVER_SECRETS], { cwd: PRIVATE_DIR });
-  if (changed.ok && changed.stdout.trim()) {
-    // Commits the whole private repo, as the daily sync does
-    await pushPrivate(ctx.sh, { dryRun: ctx.dryRun });
-    const unpushed = await ctx.sh.capture('git', ['rev-list', '--count', '@{u}..HEAD'], { cwd: PRIVATE_DIR });
-    if (!ctx.dryRun && unpushed.stdout.trim() !== '0') ctx.warn(`The new server secrets are not pushed yet: push ${PRIVATE_DIR}.`);
-  }
-
   const path = envFile(ctx);
   if (!ctx.dryRun) {
-    // It holds secrets: 0600 before anything is written to it
+    // 0600 before anything is written to it
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '', { flag: 'a', mode: 0o600 });
     chmodSync(path, 0o600);
   }
   const server = { ...ctx.config.server, profiles: enabled.join(',') };
-  return writeFile(ctx, path, serverEnv({ ...ctx.config, server }, host, secrets), 0o600);
+  return writeFile(ctx, path, serverEnv({ ...ctx.config, server }, host), 0o600);
 }
 
 async function configFolders(ctx: Ctx, enabled: string[]): Promise<string> {
@@ -251,10 +221,8 @@ export async function retryThrottled<T>(fn: () => Promise<T>, tries = 3): Promis
 
 async function up(ctx: Ctx, enabled: string[], progress: (m: string) => void): Promise<string> {
   const [cmd, prefix] = await docker(ctx);
-  // --build: a pulled sharer checkout would otherwise keep running the old image
-  const build = enabled.includes('sharer') ? ['--build'] : [];
   await retryThrottled(() =>
-    ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d', ...build], {
+    ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d'], {
       // The shell's variables beat the env file's
       env: { COMPOSE_PROFILES: undefined },
       onLine: progress,
@@ -279,8 +247,8 @@ export const stack: Step = {
   details: [
     'Stops if the data disk is not mounted, the media folders are missing, or another stack owns a container of the same name',
     'Enables Docker and adds you to the `docker` group',
-    'Writes `~/.local/state/setthemacup/server.env` (0600); new secrets are saved and pushed to the private repo',
-    'Clones or fast-forwards `server.sharerRepo` (without it, the `sharer` profile is left out) and creates missing config folders',
+    'Writes `~/.local/state/setthemacup/server.env` (0600)',
+    'Creates missing config folders',
     'Sets `ip_nonlocal_bind`; with `infra`, frees port 53 from systemd-resolved',
     '`docker compose up -d` for the profiles in `server.profiles`, and a weekly prune of unused images',
   ],
@@ -301,11 +269,7 @@ export const stack: Step = {
     const enabled = serverProfiles(ctx.config);
     if (!(await ctx.task('Data disk and folders', () => checkData(ctx)))) return;
     if (!(await ctx.task('Docker', () => enableDocker(ctx)))) return;
-    if (!ctx.config.server.sharerRepo && ctx.config.server.profiles.split(',').some((p) => p.trim() === 'sharer')) {
-      ctx.warn('server.sharerRepo is empty: leaving out the sharer profile.');
-    }
     if (!(await ctx.task('Existing containers', () => checkContainers(ctx, enabled)))) return;
-    if (enabled.includes('sharer') && !(await ctx.task('Sharer source', (progress) => sharerSource(ctx, progress)))) return;
     if (!(await ctx.task('Env file', () => writeEnv(ctx, enabled)))) return;
     if (!(await ctx.task('Config folders', () => configFolders(ctx, enabled)))) return;
     if (!(await ctx.task('Allow binding the LAN IP early', () => nonlocalBind(ctx)))) return;
@@ -318,9 +282,6 @@ export const stack: Step = {
     const host = (await lanIp(ctx)) ?? '<server ip>';
     const enabled = serverProfiles(ctx.config);
     const steps = URLS.filter(([profile]) => enabled.includes(profile)).map(([, name, scheme, port]) => `${name}: ${scheme}://${host}:${port}`);
-    if (enabled.includes('sharer')) {
-      steps.push(`Sharer: the tailnet address from \`tailscale serve status\`; user admin, password in ${SERVER_SECRETS}`);
-    }
     steps.push('Log in again so `docker` works without sudo');
     return steps;
   },

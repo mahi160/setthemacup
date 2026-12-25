@@ -529,30 +529,6 @@ services:
       - "homeserver.description=SFTP/FTP/WebDAV server, read-only media mount"
       - "com.centurylinklabs.watchtower.enable=true"
 
-  sharer:
-    build: ${sharer_src}
-    container_name: sharer
-    profiles: [sharer]
-    restart: always
-    environment:
-      - ADMIN_USER=${ADMIN_USER:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD in the env file}
-      - SESSION_SECRET=${SESSION_SECRET:?set SESSION_SECRET in the env file}
-      - SHARE_ROOT=/data
-      - DB_PATH=/app/data/sharer.db
-      - PORT=8080
-      - COOKIE_SECURE=true
-    volumes:
-      - ${share_dir}:/data:ro
-      - ${config}/sharer:/app/data
-    ports:
-      - "127.0.0.1:8080:8080"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
 # ============================================
 # NETWORKS
 # ============================================

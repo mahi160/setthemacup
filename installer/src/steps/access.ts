@@ -2,13 +2,11 @@ import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
-import { serverProfiles } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
 
 /** sshd takes the first value it reads: this must sort before other drop-ins (cloud-init's 50-) */
 const DROPIN = '/etc/ssh/sshd_config.d/00-keys-only.conf';
 const KEYS_ONLY = '# Written by setthemacup\nPasswordAuthentication no\nPermitRootLogin no\n';
-const PORT = '8080';
 
 /** Accepted key types and how many fields their blob has. No ssh-dss: sshd refuses it. */
 const KEY_FIELDS: Record<string, number> = {
@@ -50,12 +48,6 @@ function effectiveProblem(output: string, home: string): string | undefined {
   if (!files.some((f) => ['.ssh/authorized_keys', '%h/.ssh/authorized_keys', join(home, '.ssh/authorized_keys')].includes(f))) return 'sshd does not read ~/.ssh/authorized_keys';
   if (!methods.some((m) => m === 'any' || m === 'publickey')) return 'sshd requires more than a key (AuthenticationMethods)';
   return undefined;
-}
-
-/** True when any `AllowFunnel` in `tailscale serve status --json` (foreground sessions included) is on */
-export function funnelOn(status: unknown): boolean {
-  if (typeof status !== 'object' || status === null) return false;
-  return Object.entries(status).some(([key, value]) => (key === 'AllowFunnel' ? Object.values(value ?? {}).includes(true) : funnelOn(value)));
 }
 
 const authorizedKeys = (ctx: Ctx) => join(ctx.home, '.ssh/authorized_keys');
@@ -122,18 +114,6 @@ async function loggedIn(ctx: Ctx): Promise<boolean> {
   return r.ok && ['Running', 'Stopped', 'Starting', 'NeedsMachineAuth'].includes(JSON.parse(r.stdout).BackendState);
 }
 
-async function serve(ctx: Ctx): Promise<string> {
-  const status = await ctx.sh.capture('tailscale', ['serve', 'status', '--json']);
-  if (!status.ok && !ctx.dryRun) throw new Error('could not read `tailscale serve status`');
-  if (status.ok && funnelOn(JSON.parse(status.stdout || '{}'))) {
-    ctx.warn('Tailscale Funnel was on (public internet). Turning it off; this resets all serve and funnel settings.');
-    await ctx.sh.run('sudo', ['-A', 'tailscale', 'funnel', 'reset']);
-  }
-  // With Serve not yet enabled on the tailnet, this prints a URL and waits: give up instead
-  await ctx.sh.run('sudo', ['-A', 'timeout', '30', 'tailscale', 'serve', '--bg', PORT]);
-  return `tailnet only → port ${PORT}`;
-}
-
 export const access: Step = {
   id: 'access',
   platforms: ['linux'],
@@ -143,7 +123,6 @@ export const access: Step = {
     'Enables `sshd` and `tailscaled`; runs `tailscale up` if logged out (prints a URL)',
     'Adds the keys of the GitHub account you logged in to (`github.com/<login>.keys`) to `authorized_keys`, removing none',
     'Turns password and root SSH login off, only when `authorized_keys` has a key from another machine',
-    'With the `sharer` profile and `server.sharerRepo` set: `tailscale serve` for port 8080 (tailnet only); Funnel is turned off if on',
   ],
 
   async check(ctx) {
@@ -186,8 +165,6 @@ export const access: Step = {
       await keysOnly(ctx);
       return 'password login off';
     });
-
-    if (serverProfiles(ctx.config).includes('sharer')) await ctx.task('Tailscale serve (sharer)', () => serve(ctx));
   },
 
   async nextSteps(ctx) {

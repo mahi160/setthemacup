@@ -8,7 +8,7 @@ import type { Ctx, Step } from '../types.ts';
 import { catchUpPersonal } from './system.ts';
 
 /** The keys of config.json's `server` section that are asked for */
-export type Answers = Pick<Config['server'], 'dataDir' | 'dataDisk' | 'profiles' | 'sharerRepo' | 'timezone' | 'ntfyUrl' | 'personal'>;
+export type Answers = Pick<Config['server'], 'dataDir' | 'dataDisk' | 'profiles' | 'timezone' | 'ntfyUrl' | 'personal'>;
 
 const PROFILES: Record<string, string> = {
   media: 'Jellyfin',
@@ -17,13 +17,11 @@ const PROFILES: Record<string, string> = {
   ai: 'Ollama, Open WebUI',
   infra: 'AdGuard, Portainer',
   files: 'SFTPGo',
-  sharer: 'file sharing over Tailscale, built from your own repo',
 };
 
 /** Why an answer is refused; empty when it is fine */
 export const problems = {
   dataDir: (v: string) => (/^~?\/[^\n]*[^/\n][^\n]*$/.test(v) ? undefined : 'An absolute or ~/ path, not /'),
-  sharerRepo: (v: string) => (!v || /^([\w.-]+\/[\w.-]+|(https:\/\/|ssh:\/\/|git@)\S+)$/.test(v) ? undefined : 'owner/name or a git URL, or empty'),
   timezone: (v: string) => {
     const zone = join('/usr/share/zoneinfo', v);
     return /^[\w+/-]+$/.test(v) && exists(zone) && statSync(zone).isFile() ? undefined : 'A zone such as Europe/London or UTC';
@@ -74,7 +72,7 @@ async function text(message: string, initial: string, problem: (v: string) => st
 }
 
 async function prompt(ctx: Ctx): Promise<Answers> {
-  const dataDir = await text('Data folder (media, downloads, shares, backups)', '/mnt/data', problems.dataDir);
+  const dataDir = await text('Data folder (media, downloads, backups)', '/mnt/data', problems.dataDir);
   const lsblk = await ctx.sh.capture('lsblk', ['-Jl', '-o', 'UUID,FSTYPE,SIZE,LABEL,PARTTYPE,MOUNTPOINTS']);
   const dataDisk = await answered(
     p.select({
@@ -95,12 +93,11 @@ async function prompt(ctx: Ctx): Promise<Answers> {
       required: true,
     }),
   );
-  const sharerRepo = profiles.includes('sharer') ? await text('Sharer source repo, owner/name (empty leaves sharer out)', '', problems.sharerRepo) : '';
   const detected = (await ctx.sh.capture('timedatectl', ['show', '-p', 'Timezone', '--value'])).stdout.trim();
   const timezone = await text('Timezone', detected || 'UTC', problems.timezone);
   const ntfyUrl = await text('ntfy URL for failed backups and disk warnings (optional)', '', problems.ntfyUrl);
   const personal = await ctx.confirm("Also install the author's shell, editor and AI tool settings?", false);
-  return { dataDir, dataDisk, profiles: profiles.join(','), sharerRepo, timezone, ntfyUrl, personal };
+  return { dataDir, dataDisk, profiles: profiles.join(','), timezone, ntfyUrl, personal };
 }
 
 const read = (file: string): Record<string, unknown> => JSON.parse(readText(file) ?? '{}');
@@ -132,7 +129,7 @@ export const serverSettings: Step = {
   summary: 'Asks for the data folder and disk, services, timezone, ntfy URL and whether to add the author’s settings',
   details: [
     'Only when the private `config.json` has no `server` section, and not under `--yes`; to be asked again, remove the section and run `setup --only server`',
-    'Asks: data folder, data disk (an existing filesystem or none; never formatted), services, sharer repo, timezone, ntfy URL, and the author’s shell, editor and AI tool settings (default no, `server.personal`)',
+    'Asks: data folder, data disk (an existing filesystem or none; never formatted), services, timezone, ntfy URL, and the author’s shell, editor and AI tool settings (default no, `server.personal`)',
     'Saves the answers to `~/.config/setthemacup/config.json`, keeping other keys, then commits and pushes the private repo',
   ],
   requires: ['git'],

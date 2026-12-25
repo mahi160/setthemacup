@@ -17,12 +17,12 @@ On a new Arch VM with a second virtual disk: push the branch, run the one-liner,
 
 ## Notes
 
-Rehearsed on the official Arch cloud image in QEMU/KVM (4 vCPU, 4.5 GB, 60 GB btrfs root, second disk formatted ext4 by hand), inside an unprivileged container. Ran `bash ~/.setup/bootstrap.sh --yes` from a bundle of the `server` branch, not the `curl` one-liner. No GitHub or Tailscale login; `private.env`, `config.json` and the `id_ed25519` key were made by hand, sharer was cloned from a local bare repo, and every profile was on.
+Rehearsed on the official Arch cloud image in QEMU/KVM (4 vCPU, 4.5 GB, 60 GB btrfs root, second disk formatted ext4 by hand), inside an unprivileged container. Ran `bash ~/.setup/bootstrap.sh --yes` from a bundle of the `server` branch, not the `curl` one-liner. No GitHub or Tailscale login; `private.env`, `config.json` and the `id_ed25519` key were made by hand, and every profile was on.
 
 Verified:
 
-- Full run on a fresh VM: stops once for the kernel reboot, then finishes. The only failure left is `tailscale serve` (not logged in).
-- After a reboot: data disk mounted from fstab, host name lookups work, all 17 containers up, every web port and Ollama answer (sharer on localhost only). Jellyfin runs with `/dev/null` for the GPU.
+- Full run on a fresh VM: stops once for the kernel reboot, then finishes.
+- After a reboot: data disk mounted from fstab, host name lookups work, all 17 containers up, every web port and Ollama answer. Jellyfin runs with `/dev/null` for the GPU.
 - AdGuard answers DNS from outside the VM, after its wizard was completed through its API.
 - Second run: containers, config, units, secrets and fstab unchanged (only the sshd drop-in is rewritten, same content). `setup --list`: all done but `private` (no repo) and `access` (no login).
 - Keys-only SSH: with a fake `gh` and key fetch, the key was added, a new key login works, password login is refused.
@@ -41,8 +41,8 @@ Seen, not changed: the Neovim step's `Lazy! sync` can modify the tracked `lazy-l
 Blocked: a human still has to check
 
 - The `curl` one-liner from GitHub after the branch is pushed, on a real Arch install, with the interactive checklist, password and questions.
-- GitHub login: private repo created or cloned, pushed server secrets, SSH key upload, keys fetched from the real account.
-- `tailscale up`, `tailscale serve` for sharer (HTTPS login), access over LAN and tailnet.
+- GitHub login: private repo created or cloned, SSH key upload, keys fetched from the real account.
+- `tailscale up`, access over LAN and tailnet.
 - AdGuard's wizard in a browser, DHCP, and LAN clients using it for DNS.
 - A real backup restored: apps keep logins and libraries.
 - Real hardware: GPU transcoding, SMART warnings, ntfy messages, off-site restic (none were configured).
