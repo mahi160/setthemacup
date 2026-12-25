@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { loadConfig } from './lib/config.ts';
 import { resticEnv, serverProfiles } from './lib/server-env.ts';
 import { access, funnelOn, keyBlob } from './steps/access.ts';
 import { backup, backupUnits, offsiteUnits } from './steps/backup.ts';
 import { disk, fstabAddition } from './steps/disk.ts';
-import { monitor } from './steps/monitor.ts';
+import { DISK_SCRIPT, monitor } from './steps/monitor.ts';
 import { syncPlugins } from './steps/neovim.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
 import { rebootNeeded } from './steps/system.ts';
@@ -353,12 +354,32 @@ test('monitor: the ntfy address only reaches curl through stdin; without it ther
   assert.deepEqual(on.failed, []);
   assert.ok(on.ran.includes('sudo -A dd of=/etc/setthemacup/ntfy.curl status=none'));
   assert.ok(on.ran.includes('sudo -A systemctl enable --now btrfs-scrub@-.timer'));
+  assert.ok(on.ran.includes('sudo -A systemctl enable --now setthemacup-disk-space.timer'));
   assert.ok(!on.ran.join().includes(url));
 
   const bad = fake(undefined, { ntfyUrl: 'not a url' });
   await monitor.run(bad.ctx);
   assert.match(bad.failed.join(), /server\.ntfyUrl must be/);
   assert.ok(!bad.failed.join().includes('not a url'));
+});
+
+test('disk space: a message from 90% on, for / or the data folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'disk-'));
+  const [df, notify, sent, script] = ['df', 'notify', 'sent', 'check'].map((name) => join(dir, name));
+  writeFileSync(notify!, `#!/bin/sh\necho "$1" >>${sent}\n`, { mode: 0o755 });
+  writeFileSync(script!, DISK_SCRIPT.replaceAll('/usr/bin/df', df!).replaceAll('/usr/local/lib/setthemacup/notify.sh', notify!));
+  const check = (root: number, data: number) => {
+    writeFileSync(df!, `#!/bin/sh\nfor dir; do :; done\n[ "$dir" = / ] && n=${root} || n=${data}\nprintf 'Use%%\\n %s%%\\n' $n\n`, { mode: 0o755 });
+    writeFileSync(sent!, '');
+    execFileSync('/bin/sh', [script!, '/mnt/data']);
+    return readFileSync(sent!, 'utf8');
+  };
+  assert.equal(check(89, 89), '');
+  assert.equal(check(90, 5), 'Low disk space: / is 90% full.\n');
+  assert.equal(check(5, 100), 'Low disk space: /mnt/data is 100% full.\n');
+  // A folder that cannot be checked fails the unit
+  writeFileSync(df!, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  assert.notEqual(spawnSync('/bin/sh', [script!, '/mnt/data']).status, 0);
 });
 
 test('offsite: not configured, nothing is installed', async () => {
@@ -389,6 +410,8 @@ test('offsite: the password is never generated, and credentials cannot replace t
   assert.ok(!existsSync(secrets));
   writeFileSync(secrets, 'RESTIC_PASSWORD="it\'s"\n');
   writeFileSync(credentials, 'B2_ACCOUNT_ID=id\nRESTIC_REPOSITORY=other\n');
+  const rclone = fake(undefined, { resticRepo: 'rclone:remote:path' }).ctx.config;
+  assert.match(resticEnv(rclone, secrets, credentials)!, /^RCLONE_CONFIG='\/etc\/setthemacup\/rclone\.conf'$/m);
   assert.equal(
     resticEnv(ctx.config, secrets, credentials),
     "# Written by setthemacup\nB2_ACCOUNT_ID='id'\nRESTIC_REPOSITORY='b2:bucket:path'\nRESTIC_PASSWORD='it'\\''s'\n",

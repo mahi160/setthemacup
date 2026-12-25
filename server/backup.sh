@@ -73,10 +73,15 @@ main() {
 
   dest=$backup/configs_$(date +%F).tar.gz
   partial=$dest.partial
-  # Left out: caches, logs, and what is downloaded again (posters, trickplay images, Ollama models)
-  tar --numeric-owner -czf "$partial" \
+  # Left out: caches, logs, DNS query history, and what is downloaded again or regenerated (posters, trickplay images, subtitles,
+  # Ollama models). --rsyncable lets restic deduplicate one day's archive against the next
+  tar --numeric-owner -cf "$partial" -I 'gzip --rsyncable' \
     --exclude='jellyfin/cache' \
     --exclude='jellyfin/config/data/trickplay' \
+    --exclude='jellyfin/config/data/subtitles' \
+    --exclude='jellyfin/config/data/attachments' \
+    --exclude='jellyfin/config/metadata/People' \
+    --exclude='adguard/work/data/querylog.json*' \
     --exclude='jellyfin/config/log' \
     --exclude='*/MediaCover' \
     --exclude='*/logs' \

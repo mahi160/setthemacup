@@ -14,6 +14,11 @@ export const SHARER_SRC = join(homedir(), '.local/share/setthemacup/sharer');
 
 /** The user's own restic backend credentials (S3, B2, …), in the private repo */
 export const RESTIC_CREDENTIALS = join(dirname(PRIVATE_ENV), 'restic.env');
+/** The user's rclone.conf for an `rclone:` repository, and the root-only copy rclone reads and rewrites */
+export const RCLONE_SOURCE = join(dirname(PRIVATE_ENV), 'rclone.conf');
+export const RCLONE_CONF = '/etc/setthemacup/rclone.conf';
+
+export const usesRclone = ({ server }: Config) => server.resticRepo.startsWith('rclone:');
 
 export type Host = { uid: number; gid: number; lanIp: string; renderGid: number; renderDevice?: string };
 
@@ -75,10 +80,15 @@ const quoteShell = (value: string) => `'${value.replaceAll("'", () => `'\\''`)}'
  * The file offsite.sh sources as root: the backend credentials, then the repository and password.
  * Undefined without a password; it is the user's to choose and keep, so it is never generated.
  */
-export function resticEnv({ server }: Config, secretsPath = SERVER_SECRETS, credentialsPath = RESTIC_CREDENTIALS): string | undefined {
+export function resticEnv(config: Config, secretsPath = SERVER_SECRETS, credentialsPath = RESTIC_CREDENTIALS): string | undefined {
   const password = loadPrivateEnv(secretsPath).RESTIC_PASSWORD;
   if (!password) return undefined;
-  const env = { ...loadPrivateEnv(credentialsPath), RESTIC_REPOSITORY: server.resticRepo, RESTIC_PASSWORD: password };
+  const env = {
+    ...loadPrivateEnv(credentialsPath),
+    RESTIC_REPOSITORY: config.server.resticRepo,
+    RESTIC_PASSWORD: password,
+    ...(usesRclone(config) ? { RCLONE_CONFIG: RCLONE_CONF } : {}),
+  };
   return `# Written by setthemacup\n${Object.entries(env).map(([key, value]) => `${key}=${quoteShell(value)}`).join('\n')}\n`;
 }
 

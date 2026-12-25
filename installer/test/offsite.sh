@@ -9,7 +9,9 @@ chmod 755 "$work"
 repo=$work/repository backup=$work/data/backup extra=$work/data/extra
 units=/etc/systemd/system
 mkdir -p "$backup" "$extra" ~/.config/setthemacup
+echo old >"$backup/configs_1999-12-31.tar.gz"
 echo archive >"$backup/configs_2000-01-01.tar.gz"
+echo unrelated >"$backup/notes.txt"
 echo half >"$backup/configs_2000-01-02.tar.gz.partial"
 echo photo >"$extra/photo"
 sudo chown -R root:root "$backup"
@@ -23,7 +25,7 @@ sudo chmod 755 /usr/local/bin/systemctl
 fail() { echo "offsite test: $*" >&2; exit 1; }
 # The real Backups step, with the repository given or not
 step() {
-  RESTIC_REPO=${1:-} BACKUP_DIR=$backup EXTRA=$extra timeout 120 node --input-type=module -e '
+  RESTIC_REPO=${1:-} BACKUP_DIR=$backup EXTRA=${EXTRA-$extra} timeout 120 node --input-type=module -e '
     import { loadConfig } from "./installer/src/lib/config.ts";
     import { Logger } from "./installer/src/lib/log.ts";
     import { Shell } from "./installer/src/lib/sh.ts";
@@ -68,7 +70,7 @@ kept=$(snapshots)
 sudo mv "$backup" "$backup.orig"
 restic_ restore "latest:$backup" --tag setthemacup --target "$backup" >/dev/null
 [[ $(sudo cat "$backup/configs_2000-01-01.tar.gz") == archive ]] || fail 'restored archive'
-sudo test ! -e "$backup/configs_2000-01-02.tar.gz.partial" || fail 'a partial was uploaded'
+[[ $(sudo ls -A "$backup") == configs_2000-01-01.tar.gz ]] || fail "more than the newest archive was uploaded: $(sudo ls -A "$backup")"
 restic_ restore latest --tag setthemacup --target "$work/all" >/dev/null
 [[ $(sudo cat "$work/all$extra/photo") == photo ]] || fail 'restored extra folder'
 
@@ -76,6 +78,15 @@ restic_ restore latest --tag setthemacup --target "$work/all" >/dev/null
 mv "$extra" "$extra.gone"
 upload >/dev/null 2>&1 && fail 'ignored a missing path'
 mv "$extra.gone" "$extra"
+
+# No archive is a failure, and nothing is uploaded
+before=$(snapshots)
+sudo mv "$backup" "$backup.restored"
+sudo mkdir -m 700 "$backup"
+out=$(upload 2>&1) && fail 'uploaded without an archive'
+[[ $out == *'no configs_*.tar.gz'* && $(snapshots) == "$before" ]] || fail "no archive: $out"
+sudo rmdir "$backup"
+sudo mv "$backup.restored" "$backup"
 
 # Failures leave the archives, say nothing about the repository, and never create another one
 sudo sed -i 's/^RESTIC_PASSWORD=.*/RESTIC_PASSWORD=wrong/' /etc/setthemacup/restic.env
@@ -91,4 +102,29 @@ sudo test -f "$backup/configs_2000-01-01.tar.gz" || fail 'a failure removed an a
 step >/dev/null
 [[ ! -e /usr/local/lib/setthemacup/offsite.sh && ! -e /etc/setthemacup/restic.env && ! -e $units/setthemacup-offsite.service ]] || fail 'not removed'
 sudo test -f "$repo/config" || fail 'the repository was removed'
+# rclone: a local remote stands in for the cloud one
+rclone=~/.config/setthemacup/rclone.conf root_copy=/etc/setthemacup/rclone.conf remote=rclone:test:$work/cloud
+out=$(step "$remote") && fail 'installed an rclone repository without rclone.conf'
+[[ $out == *'rclone.conf is missing'* ]] || fail "missing rclone.conf: $out"
+sudo test ! -e $root_copy || fail 'installed a copy of nothing'
+printf '[test]\ntype = local\ndescription = first-token\n' >$rclone
+EXTRA='' step "$remote" >/dev/null || fail 'rclone install'
+[[ $(sudo stat -c '%a %U' $root_copy) == '600 root' && $(stat -c '%a' $rclone) == 600 ]] || fail 'rclone.conf mode'
+[[ $(sudo cat $root_copy) == "$(cat $rclone)" ]] || fail 'rclone.conf content'
+grep -rqF first-token $units /tmp/offsite-logs && fail 'rclone.conf is in a unit or log'
+upload >/dev/null 2>&1 || fail 'upload through rclone, without extra folders'
+[[ $(snapshots) == 1 ]] || fail 'no rclone snapshot'
+# What rclone does on a token refresh survives a re-run; a changed source replaces it
+sudo sed -i 's/first-token/refreshed-token/' $root_copy
+step "$remote" >/dev/null || fail 'rclone re-run'
+sudo grep -q refreshed-token $root_copy || fail 'a re-run overwrote the refreshed token'
+sed -i 's/first-token/new-token/' $rclone
+step "$remote" >/dev/null || fail 'rclone update'
+sudo grep -q new-token $root_copy || fail 'a changed rclone.conf was not installed'
+# Another kind of repository, or none, leaves no copy behind
+step "$repo.other" >/dev/null || fail 'back to a local repository'
+sudo test ! -e $root_copy -a ! -e $root_copy.sha256 || fail 'rclone.conf kept for another repository'
+step "$remote" >/dev/null || fail 'rclone again'
+step >/dev/null
+sudo test ! -e $root_copy -a ! -e $root_copy.sha256 || fail 'rclone.conf not removed'
 echo 'off-site backup and restore: ok'

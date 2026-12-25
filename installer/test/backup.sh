@@ -8,6 +8,13 @@ work=$(mktemp -d)
 chmod 755 "$work"
 config=$work/config data=$work/data backup=$work/data/backup
 mkdir -p "$work/bin" "$config"/{app/logs,ollama/models,jellyfin/cache,adguard} "$backup"
+# Downloaded or regenerated, and the DNS query history; `keep` files sit next to them
+mkdir -p "$config"/jellyfin/config/{data/{subtitles,attachments},metadata/{People,library}} "$config/adguard/work/data"
+for skipped in jellyfin/config/data/subtitles jellyfin/config/data/attachments jellyfin/config/metadata/People; do echo skipped >"$config/$skipped/x"; done
+echo skipped >"$config/adguard/work/data/querylog.json"
+echo skipped >"$config/adguard/work/data/querylog.json.1"
+echo kept >"$config/adguard/work/data/stats.db"
+echo kept >"$config/jellyfin/config/metadata/library/keep"
 
 # Records every call; `ps` lists the running containers
 cat >"$work/bin/docker" <<FAKE
@@ -82,10 +89,13 @@ new=configs_$(date +%F).tar.gz
 [[ $(sudo stat -c '%a %U' "$backup/$new") == '600 root' && $(stat -c '%a %U' "$backup") == '700 root' ]] || fail 'modes'
 list=$(sudo tar -tzf "$backup/$new")
 grep -qx './adguard/conf' <<<"$list" || fail 'the root-only file is missing'
-grep -qE 'logs/|ollama/models|jellyfin/cache' <<<"$list" && fail 'an excluded folder is in the archive'
+grep -qE 'logs/|ollama/models|jellyfin/cache|data/subtitles|data/attachments|metadata/People|querylog' <<<"$list" && fail 'an excluded folder is in the archive'
+for kept in ./adguard/work/data/stats.db ./jellyfin/config/metadata/library/keep; do
+  grep -qx "$kept" <<<"$list" || fail "$kept is missing"
+done
 
 # Restore: the real step, over the newest archive made corrupt and into a missing folder
-snapshot() { sudo find "$1" -mindepth 0 ! -path '*/logs*' ! -path '*/ollama/models*' ! -path '*/jellyfin/cache*' -printf '%P %y %m %U:%G %l\n' | sort; }
+snapshot() { sudo find "$1" -mindepth 0 ! -path '*/logs*' ! -path '*/ollama/models*' ! -path '*/jellyfin/cache*' ! -path '*/data/subtitles*' ! -path '*/data/attachments*' ! -path '*/metadata/People*' ! -path '*/querylog*' -printf '%P %y %m %U:%G %l\n' | sort; }
 before=$(snapshot "$config")
 sudo mv "$config" "$config.orig"
 sudo sh -c "head -c 40 '$backup/$new' >'$backup/configs_2999-01-01.tar.gz'"

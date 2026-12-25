@@ -23,6 +23,7 @@
     {"name":"docker-compose","category":"Dev","desc":"`docker compose`"},
     {"name":"tailscale","category":"Network","desc":"Tailscale VPN"},
     {"name":"restic","category":"Backup","desc":"Off-site backups, used when `server.resticRepo` is set"},
+    {"name":"rclone","category":"Backup","desc":"Cloud storage for `rclone:` restic repositories (Google Drive, OneDrive, Dropbox)"},
     {"name":"smartmontools","category":"Monitoring","desc":"Disk health checks (`smartd`)"}
   ],
   "aur": [

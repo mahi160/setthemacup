@@ -1,7 +1,8 @@
 import { dirname, isAbsolute, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { chmodSync } from 'node:fs';
 import { exists, readText } from '../lib/fs.ts';
-import { RESTIC_CREDENTIALS, SERVER_SECRETS, resticEnv, serverPaths } from '../lib/server-env.ts';
+import { RCLONE_CONF, RCLONE_SOURCE, RESTIC_CREDENTIALS, SERVER_SECRETS, resticEnv, serverPaths, usesRclone } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
 import { PRIVATE_DIR } from './private.ts';
 import { rootFile } from './stack.ts';
@@ -14,15 +15,18 @@ const OFFSITE = 'setthemacup-offsite';
 const OFFSITE_SCRIPT = '/usr/local/lib/setthemacup/offsite.sh';
 /** Holds the repository address and password: 0600, sourced by the script, so neither shows in `ps`, a unit or a log */
 const OFFSITE_ENV = '/etc/setthemacup/restic.env';
+/** Hash of the rclone.conf last installed: the copy itself changes whenever rclone refreshes a token */
+const RCLONE_STAMP = `${RCLONE_CONF}.sha256`;
+const RCLONE_FILES = [RCLONE_CONF, RCLONE_STAMP];
 /** The monitor step's script; without it a failure is only in the journal */
 const NOTIFY = '/usr/local/lib/setthemacup/notify.sh';
 const OFFSITE_NOTIFY = `${UNITS}/setthemacup-notify-offsite.service`;
 /** Every file an off-site upload can leave behind */
-const OFFSITE_FILES = [OFFSITE_SCRIPT, OFFSITE_ENV, OFFSITE_NOTIFY, `${UNITS}/${OFFSITE}.service`, `${UNITS}/${NAME}.service.d/60-offsite.conf`];
+const OFFSITE_FILES = [OFFSITE_SCRIPT, OFFSITE_ENV, OFFSITE_NOTIFY, `${UNITS}/${OFFSITE}.service`, `${UNITS}/${NAME}.service.d/60-offsite.conf`, ...RCLONE_FILES];
 
 /** A quoted unit file word, taken literally by systemd (`%` specifiers, `$` variables in ExecStart) */
 const word = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`;
-const arg = (s: string) => word(s).replace(/\$/g, '$$$$');
+export const arg = (s: string) => word(s).replace(/\$/g, '$$$$');
 
 /** The service and timer; the folders are arguments, so root reads no settings from a user's file */
 export function backupUnits({ config }: Pick<Ctx, 'config'>): Record<string, string> {
@@ -108,6 +112,26 @@ async function warnUnpushed(ctx: Ctx): Promise<void> {
   }
 }
 
+const hash = (content: string) => `${createHash('sha256').update(content).digest('hex')}\n`;
+
+/** Whether the root copy is absent, or the user's rclone.conf changed since it was installed */
+const rcloneOutdated = (content: string) => !exists(RCLONE_CONF) || readText(RCLONE_STAMP) !== hash(content);
+
+/** An unchanged, older source never replaces the root copy: it may hold a newer refresh token */
+async function installRclone(ctx: Ctx): Promise<void> {
+  if (!usesRclone(ctx.config)) {
+    if (RCLONE_FILES.some(exists)) await ctx.sh.run('sudo', ['-A', 'rm', '-f', ...RCLONE_FILES.filter(exists)]);
+    return;
+  }
+  const content = readText(RCLONE_SOURCE);
+  if (content === undefined || !rcloneOutdated(content)) return;
+  // Stamped last: a copy that fails halfway is made again
+  await ctx.sh.run('sudo', ['-A', 'rm', '-f', RCLONE_STAMP]);
+  await ctx.sh.run('sudo', ['-A', 'install', '-m', '600', '/dev/null', RCLONE_CONF]);
+  await ctx.sh.run('sudo', ['-A', 'dd', `of=${RCLONE_CONF}`, 'status=none'], { input: content });
+  await rootFile(ctx, RCLONE_STAMP, hash(content));
+}
+
 async function installOffsite(ctx: Ctx): Promise<string> {
   const units = offsiteUnits(ctx);
   let env = resticEnv(ctx.config);
@@ -117,9 +141,14 @@ async function installOffsite(ctx: Ctx): Promise<string> {
     ctx.warn(`A real run would stop here: ${problem}`);
     env = '';
   }
+  if (usesRclone(ctx.config) && !exists(RCLONE_SOURCE)) {
+    const problem = `server.resticRepo is an rclone remote but ${RCLONE_SOURCE} is missing; make it with \`rclone config\` and put it there`;
+    if (!ctx.dryRun) throw new Error(problem);
+    ctx.warn(`A real run would stop here: ${problem}`);
+  }
   if (!ctx.dryRun) {
     // git does not keep 0600 across a clone
-    for (const path of [SERVER_SECRETS, RESTIC_CREDENTIALS].filter(exists)) chmodSync(path, 0o600);
+    for (const path of [SERVER_SECRETS, RESTIC_CREDENTIALS, RCLONE_SOURCE].filter(exists)) chmodSync(path, 0o600);
     await warnUnpushed(ctx);
   }
   await rootFile(ctx, OFFSITE_SCRIPT, script(ctx, 'offsite.sh'), '755');
@@ -127,6 +156,7 @@ async function installOffsite(ctx: Ctx): Promise<string> {
   // Always written: the user cannot read it back to compare. 0600 before the secrets go in
   await ctx.sh.run('sudo', ['-A', 'install', '-m', '600', '/dev/null', OFFSITE_ENV]);
   await ctx.sh.run('sudo', ['-A', 'dd', `of=${OFFSITE_ENV}`, 'status=none'], { input: env });
+  await installRclone(ctx);
   // Before the units: nothing is scheduled against a repository that does not open
   await ctx.sh.run('sudo', ['-A', OFFSITE_SCRIPT, 'init']);
   if (!units[OFFSITE_NOTIFY] && exists(OFFSITE_NOTIFY)) await ctx.sh.run('sudo', ['-A', 'rm', '-f', OFFSITE_NOTIFY]);
@@ -145,7 +175,9 @@ async function removeOffsite(ctx: Ctx): Promise<string> {
 function offsiteStale(ctx: Ctx): boolean {
   if (!ctx.config.server.resticRepo) return OFFSITE_FILES.some(exists);
   const units = offsiteUnits(ctx);
+  const rclone = readText(RCLONE_SOURCE);
   return (
+    (usesRclone(ctx.config) ? rclone === undefined || rcloneOutdated(rclone) : RCLONE_FILES.some(exists)) ||
     !exists(OFFSITE_ENV) ||
     readText(OFFSITE_SCRIPT) !== script(ctx, 'offsite.sh') ||
     Object.entries(units).some(([path, content]) => readText(path) !== content) ||
@@ -171,9 +203,10 @@ export const backup: Step = {
   details: [
     'Installs a root-owned copy of `server/backup.sh` and a systemd service and timer (daily, 03:30); re-run setup to update them',
     'Stops the running containers of the stack, archives `server.configDir`, starts them again',
-    'Leaves out caches, logs, posters, trickplay images and Ollama models',
+    'Leaves out caches, logs, posters, trickplay images, Jellyfin subtitles, attachments and people metadata, the AdGuard query log and Ollama models; compressed with `gzip --rsyncable`',
     'Writes `configs_<date>.tar.gz` (0600) to the backup folder, which becomes root-only; the newest 7 are kept',
-    'With `server.resticRepo` set: after each successful backup, restic uploads the backup folder and `server.resticPaths`, keeping 7 daily and 4 weekly snapshots; the password is `RESTIC_PASSWORD` in `server-secrets.env`, chosen by you',
+    'With `server.resticRepo` set: after each successful backup, restic uploads the newest archive and `server.resticPaths`, keeping 7 daily and 4 weekly snapshots; the password is `RESTIC_PASSWORD` in `server-secrets.env`, chosen by you',
+    'An `rclone:` repository (Google Drive, OneDrive, Dropbox): `rclone.conf`, next to `server-secrets.env`, is installed as `/etc/setthemacup/rclone.conf` (0600), and replaced only when that source changes',
     'With it empty: nothing off-site is installed, and an earlier upload is removed (the repository is left alone)',
   ],
 

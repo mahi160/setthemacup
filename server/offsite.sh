@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installed as a root-owned copy by `setup` (steps/backup.ts); setthemacup-offsite.service runs that copy, never this file.
-# usage: offsite.sh init | offsite.sh upload PATH...
+# usage: offsite.sh init | offsite.sh upload BACKUP_DIR [PATH...]
 set -euo pipefail
 export LC_ALL=C
 umask 077
@@ -27,8 +27,14 @@ init() {
 }
 
 upload() {
-  local path status=0 missing=0
+  local backup=$1 path file status=0 missing=0
   local present=()
+  shift
+  # Only the newest archive (the names sort by date): restic keeps the history
+  for file in "$backup"/configs_*.tar.gz; do
+    [[ ! -f $file ]] || present=("$file")
+  done
+  ((${#present[@]})) || die "no configs_*.tar.gz in $backup"
   for path; do
     if [[ -e $path ]]; then
       present+=("$path")
@@ -37,11 +43,11 @@ upload() {
       missing=1
     fi
   done
-  ((${#present[@]})) || die 'nothing to upload'
 
   # Only removes stale locks, which an interrupted upload leaves behind
   quiet unlock || true
-  quiet backup --tag setthemacup --exclude '*.partial' -- "${present[@]}" || status=$?
+  # The archive's name changes daily: the previous snapshot is found by host, so unchanged files are not read again
+  quiet backup --tag setthemacup --group-by host -- "${present[@]}" || status=$?
   # 3 is "snapshot made, but some files could not be read"
   ((status == 0 || status == 3)) || die "restic backup failed (exit $status)"
   quiet forget --tag setthemacup --group-by host --keep-daily 7 --keep-weekly 4 --prune || die "restic forget failed (exit $?)"
@@ -60,9 +66,10 @@ main() {
     init) init ;;
     upload)
       shift
+      (($#)) || die 'usage: offsite.sh upload BACKUP_DIR [PATH...]'
       upload "$@"
       ;;
-    *) die 'usage: offsite.sh init | upload PATH...' ;;
+    *) die 'usage: offsite.sh init | upload BACKUP_DIR [PATH...]' ;;
   esac
 }
 

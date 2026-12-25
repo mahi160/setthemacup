@@ -4,7 +4,7 @@ set -euo pipefail
 
 # A placeholder key, so the dry run reaches the keys-only commands (containers only)
 if [[ -f /.dockerenv ]]; then
-  mkdir -p -m 700 ~/.ssh
+  mkdir -p ~/.ssh && chmod 700 ~/.ssh
   echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test' >~/.ssh/authorized_keys
   # A placeholder repo, so the dry run reaches the sharer clone
   mkdir -p ~/.config/setthemacup
@@ -25,7 +25,7 @@ for want in 'install -d -o ' 'systemctl enable --now sshd tailscaled' 'tailscale
   'systemctl enable --now docker' 'usermod -aG docker' 'clone --progress https://github.com/example/sharer.git' 'sysctl -q -p' \
   'sudo -A docker compose -p homelab-stack --env-file ' 'up -d --build' 'systemctl enable --now setthemacup-docker-prune.timer' \
   'of=/usr/local/lib/setthemacup/backup.sh' 'systemctl enable --now setthemacup-backup.timer' \
-  'of=/usr/local/lib/setthemacup/notify.sh' 'install -m 600 /dev/null /etc/setthemacup/ntfy.curl' 'of=/etc/systemd/system/setthemacup-backup.service.d/50-notify.conf' 'systemctl enable smartd' \
+  'of=/usr/local/lib/setthemacup/notify.sh' 'install -m 600 /dev/null /etc/setthemacup/ntfy.curl' 'of=/etc/systemd/system/setthemacup-backup.service.d/50-notify.conf' 'systemctl enable smartd' 'of=/usr/local/lib/setthemacup/disk-space.sh' 'systemctl enable --now setthemacup-disk-space.timer' \
   'of=/usr/local/lib/setthemacup/offsite.sh' 'of=/etc/setthemacup/restic.env' 'of=/etc/systemd/system/setthemacup-offsite.service'; do
   if ! grep -qF -- "$want" ../logs/*.log; then
     echo "dry run: missing command: $want" >&2

@@ -19,8 +19,8 @@ WORKDIR /home/tester/.setup
 
 # Default target: typecheck, tests and the installer dry run
 FROM fresh
-# perl provides shasum, which bin/tmux-git calls; restic is for test/offsite.sh
-RUN pacman -Syu --noconfirm --needed nodejs npm git stow onefetch perl tmux restic && pacman -Scc --noconfirm
+# perl provides shasum, which bin/tmux-git calls; restic and rclone are for test/offsite.sh
+RUN pacman -Syu --noconfirm --needed nodejs npm git stow onefetch perl tmux restic rclone && pacman -Scc --noconfirm
 ENV PATH="$PATH:/usr/bin/core_perl"
 # What .zshenv sets on a real install; bin/ scripts find the repo through it
 ENV SETTHEMACUP=/home/tester/.setup

@@ -204,7 +204,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>System packages <code class="step-id">--only system</code> <span class="tag tag-soft">Arch</span> <span class="tag">always runs</span></h3>
           <p class="step-sum">Full upgrade, pacman and AUR packages, pnpm globals, zsh as login shell</p>
-          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, restic, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>Makes zsh the login shell</li></ul>
+          <ul><li>Upgrades the system (<code>pacman -Syu</code>)</li><li>pacman: base-devel, git, openssh, curl, github-cli, git-delta, lazygit, neovim, tree-sitter-cli, ripgrep, fd, tmux, fzf, stow, fastfetch, zsh, mosh, lazydocker, onefetch, docker, docker-compose, tailscale, restic, rclone, smartmontools</li><li>AUR (with yay, built from yay-bin if absent): herdr-bin</li><li>pnpm globals (latest, <code>pnpm add -g</code>): @earendil-works/pi-coding-agent</li><li>Makes zsh the login shell</li></ul>
           
         </div>
       </li>
@@ -294,7 +294,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Backups <code class="step-id">--only backup</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Daily backup of the server config folder, keeping 7, optionally uploaded off-site</p>
-          <ul><li>Installs a root-owned copy of <code>server/backup.sh</code> and a systemd service and timer (daily, 03:30); re-run setup to update them</li><li>Stops the running containers of the stack, archives <code>server.configDir</code>, starts them again</li><li>Leaves out caches, logs, posters, trickplay images and Ollama models</li><li>Writes <code>configs_&lt;date&gt;.tar.gz</code> (0600) to the backup folder, which becomes root-only; the newest 7 are kept</li><li>With <code>server.resticRepo</code> set: after each successful backup, restic uploads the backup folder and <code>server.resticPaths</code>, keeping 7 daily and 4 weekly snapshots; the password is <code>RESTIC_PASSWORD</code> in <code>server-secrets.env</code>, chosen by you</li><li>With it empty: nothing off-site is installed, and an earlier upload is removed (the repository is left alone)</li></ul>
+          <ul><li>Installs a root-owned copy of <code>server/backup.sh</code> and a systemd service and timer (daily, 03:30); re-run setup to update them</li><li>Stops the running containers of the stack, archives <code>server.configDir</code>, starts them again</li><li>Leaves out caches, logs, posters, trickplay images, Jellyfin subtitles, attachments and people metadata, the AdGuard query log and Ollama models; compressed with <code>gzip --rsyncable</code></li><li>Writes <code>configs_&lt;date&gt;.tar.gz</code> (0600) to the backup folder, which becomes root-only; the newest 7 are kept</li><li>With <code>server.resticRepo</code> set: after each successful backup, restic uploads the newest archive and <code>server.resticPaths</code>, keeping 7 daily and 4 weekly snapshots; the password is <code>RESTIC_PASSWORD</code> in <code>server-secrets.env</code>, chosen by you</li><li>An <code>rclone:</code> repository (Google Drive, OneDrive, Dropbox): <code>rclone.conf</code>, next to <code>server-secrets.env</code>, is installed as <code>/etc/setthemacup/rclone.conf</code> (0600), and replaced only when that source changes</li><li>With it empty: nothing off-site is installed, and an earlier upload is removed (the repository is left alone)</li></ul>
           
         </div>
       </li>
@@ -302,8 +302,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-n" aria-hidden="true">12</div>
         <div class="step-body">
           <h3>Monitoring <code class="step-id">--only monitor</code> <span class="tag tag-soft">Arch</span></h3>
-          <p class="step-sum">Disk health checks, monthly btrfs scrub, optional failure messages</p>
-          <ul><li>Enables <code>smartd</code> (disk health); a machine without a SMART disk is fine</li><li>Enables the monthly scrub <code>btrfs-scrub@-.timer</code> when <code>/</code> is btrfs</li><li>With <code>server.ntfyUrl</code> set: a failed backup and <code>smartd</code> warnings are sent there, by root-owned files; the address is kept in <code>/etc/setthemacup/ntfy.curl</code> (0600)</li><li>With it empty: no notifier is installed, and an earlier one is removed</li></ul>
+          <p class="step-sum">Disk health checks, monthly btrfs scrub, optional failure and disk space messages</p>
+          <ul><li>Enables <code>smartd</code> (disk health); a machine without a SMART disk is fine</li><li>Enables the monthly scrub <code>btrfs-scrub@-.timer</code> when <code>/</code> is btrfs</li><li>With <code>server.ntfyUrl</code> set: a failed backup and <code>smartd</code> warnings are sent there, by root-owned files; the address is kept in <code>/etc/setthemacup/ntfy.curl</code> (0600)</li><li>With <code>server.ntfyUrl</code> set: a daily root-owned timer sends a message when the filesystem of <code>server.dataDir</code> or <code>/</code> is 90% full or more</li><li>With it empty: no notifier is installed, and an earlier one is removed</li></ul>
           
         </div>
       </li>
