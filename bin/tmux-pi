@@ -4,7 +4,6 @@
 #   tmux-pi <client> <pane>   picker for that client; <pane> is the one behind the popup
 #   tmux-pi list <pane>       rows: pane id, columns, session:window (tab separated)
 #   tmux-pi preview <pane>    that pane's screen
-#   tmux-pi live <pane>       that pane for real, inside the popup (C-a d leaves)
 set -euo pipefail
 
 rows() {
@@ -12,9 +11,8 @@ rows() {
   # -u: without a UTF-8 locale tmux would replace the tabs and symbols.
   colors="$(tmux -u display-message -p '#{@thm_warning} #{@thm_success} #{@thm_acc3} #{@thm_gray}')"
 
-  # A pane back at the shell has a stale status, and _peek-* sessions only borrow a
-  # window for the live view. rank: needs you, finished, working, idle.
-  tmux -u list-panes -a -f '#{&&:#{@pi_status},#{&&:#{!=:#{pane_current_command},zsh},#{?#{m:_peek-*,#{session_name}},0,1}}}' \
+  # A pane back at the shell has a stale status. rank: needs you, finished, working, idle.
+  tmux -u list-panes -a -f '#{&&:#{@pi_status},#{!=:#{pane_current_command},zsh}}' \
     -F $'#{?#{==:#{@pi_status},ask},0,#{?#{==:#{@pi_status},working},2,#{?#{==:#{@pi_status},idle},3,1}}}\t#{@pi_since}\t#{pane_id}\t#{@pi_status}\t#{session_name}:#{window_name}\t#{@pi_title}' |
     LC_ALL=C sort -t $'\t' -k1,1n -k2,2n |
     awk -F '\t' -v here="$here" -v colors="$colors" -v now="$(date +%s)" '
@@ -56,44 +54,7 @@ rows() {
       }'
 }
 
-# A temporary session links the pi's window and zooms its pane, so a nested client
-# shows only that pi. Zoom and active pane belong to the window, so put them back.
-live() {
-  pane="$1"
-  IFS=$'\t' read -r window zoomed location <<<"$(tmux -u display-message -p -t "$pane" \
-    $'#{window_id}\t#{window_zoomed_flag}\t#{session_name}:#{window_name}')"
-  [[ -n "$window" ]] || return 0 # the pane closed after the list was drawn
-  active="$(tmux display-message -p -t "$window" '#{pane_id}')"
-  peek="_peek-$$"
-  changed=false
-
-  trap restore EXIT
-  trap exit HUP INT TERM
-  index="$(tmux new-session -d -P -F '#{window_index}' -s "$peek" 'tail -f /dev/null')"
-  tmux link-window -k -s "$window" -t "$peek:$index"
-  tmux set-option -t "$peek:" status on
-  tmux set-option -t "$peek:" 'status-format[0]' "#[align=centre]${location//\#/##}  ·  C-a d: back to the list"
-  if [[ "$zoomed" != 1 || "$active" != "$pane" ]]; then
-    changed=true
-    [[ "$zoomed" != 1 ]] || tmux resize-pane -Z -t "$window"
-    tmux resize-pane -Z -t "$pane"
-  fi
-  env -u TMUX tmux -S "${TMUX%%,*}" attach-session -t "$peek"
-}
-
-restore() {
-  tmux kill-session -t "$peek" 2>/dev/null || true
-  [[ "$changed" == true ]] || return 0
-  [[ "$(tmux display-message -p -t "$window" '#{window_zoomed_flag}')" != 1 ]] || tmux resize-pane -Z -t "$window"
-  tmux select-pane -t "$active" 2>/dev/null || return 0
-  [[ "$zoomed" != 1 ]] || tmux resize-pane -Z -t "$active"
-}
-
 case "${1:-}" in
-  live)
-    live "${2:?}"
-    exit 0
-    ;;
   list)
     rows "${2:-}"
     exit 0
@@ -111,9 +72,6 @@ esac
 client="${1:?usage: tmux-pi <client> <pane>}"
 here="${2:?usage: tmux-pi <client> <pane>}"
 script="$(printf '%q' "${BASH_SOURCE[0]}")"
-# fzf runs commands on /dev/tty, which tmux cannot attach to: hand over the real one,
-# read-write (<>) because tmux also draws through it.
-terminal="$(printf '%q' "$(tty)")"
 self="$script list $(printf '%q' "$here")"
 
 # A private directory: whoever can reach fzf's socket can run commands through it.
@@ -145,9 +103,8 @@ picked="$(rows "$here" | fzf --ansi --no-sort --layout=reverse --height=100% \
   --prompt='  ' --info=inline-right \
   --info-command='echo "$FZF_MATCH_COUNT / $FZF_TOTAL_COUNT "' \
   --list-border=rounded --list-label=' Pi ' \
-  --header='tab live · click/enter jump · esc close' \
+  --header='click/enter jump · esc close' \
   --bind=left-click:accept \
-  --bind="tab:execute($script live {1} <>$terminal >&0)+reload-sync($self)+refresh-preview" \
   --preview="$script preview {1}" \
   --preview-window='right,55%,border-rounded,follow,<60(down,60%,border-rounded,follow)' \
   --bind='focus:transform-preview-label:printf " %s " {3}' --bind=change:first)" || exit 0
