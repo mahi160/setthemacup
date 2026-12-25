@@ -227,7 +227,7 @@ restic reaches these through [rclone](https://rclone.org). Free tiers are small:
 
 Setup keeps a root-only copy in `/etc/setthemacup/rclone.conf`, which rclone updates when tokens refresh; it is replaced only when your file changes. The token in your file can expire meanwhile (OneDrive rotates them), so on a new machine you may have to run step 1 again.
 
-For Google Drive, choose the scope `drive.file` (rclone only sees files it created). rclone's shared Google `client_id` is being retired during 2026, so [make your own](https://rclone.org/drive/#making-your-own-client-id) and set the OAuth app to "In production"; otherwise tokens expire after a week.
+For Google Drive, choose the scope `drive.file` (rclone only sees files it created). rclone's shared Google `client_id` is being retired during 2026, so [make your own](https://rclone.org/drive/#making-your-own-client-id) and set the OAuth app to "In production"; otherwise tokens expire after a week. Setup tells rclone to delete pruned backups for good, so they do not fill the Drive trash.
 
 ### Monitoring
 

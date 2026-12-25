@@ -84,6 +84,8 @@ export function resticEnv(config: Config, secretsPath = SERVER_SECRETS, credenti
   const password = loadPrivateEnv(secretsPath).RESTIC_PASSWORD;
   if (!password) return undefined;
   const env = {
+    // Pruned backups would sit in Google Drive's trash, still using the quota; the credentials file can override
+    ...(usesRclone(config) ? { RCLONE_DRIVE_USE_TRASH: 'false' } : {}),
     ...loadPrivateEnv(credentialsPath),
     RESTIC_REPOSITORY: config.server.resticRepo,
     RESTIC_PASSWORD: password,

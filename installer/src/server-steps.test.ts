@@ -417,6 +417,7 @@ test('offsite: the password is never generated, and credentials cannot replace t
   writeFileSync(credentials, 'B2_ACCOUNT_ID=id\nRESTIC_REPOSITORY=other\n');
   const rclone = fake(undefined, { resticRepo: 'rclone:remote:path' }).ctx.config;
   assert.match(resticEnv(rclone, secrets, credentials)!, /^RCLONE_CONFIG='\/etc\/setthemacup\/rclone\.conf'$/m);
+  assert.match(resticEnv(rclone, secrets, credentials)!, /^RCLONE_DRIVE_USE_TRASH='false'$/m);
   assert.equal(
     resticEnv(ctx.config, secrets, credentials),
     "# Written by setthemacup\nB2_ACCOUNT_ID='id'\nRESTIC_REPOSITORY='b2:bucket:path'\nRESTIC_PASSWORD='it'\\''s'\n",
