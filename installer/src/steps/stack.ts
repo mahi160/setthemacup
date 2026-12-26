@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
 import { serverEnv, serverPaths, serverProfiles } from '../lib/server-env.ts';
 import type { Ctx, Step } from '../types.ts';
@@ -208,25 +209,31 @@ async function freePort53(ctx: Ctx): Promise<string> {
   return 'stub listener off';
 }
 
-/** ghcr.io (behind lscr.io too) throttles a burst of pulls for an instant, and compose gives up at once */
-export async function retryThrottled<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
-  for (let left = tries - 1; ; left--) {
+/** ghcr.io (behind lscr.io too) throttles a burst of pulls, and compose gives up at once. Finished images stay, so wait and go again. */
+export async function retryThrottled<T>(fn: () => Promise<T>, wait: (seconds: number) => Promise<unknown>, tries = 6): Promise<T> {
+  for (let n = 1; ; n++) {
     try {
       return await fn();
     } catch (err) {
-      if (!left || !/retry-after|toomanyrequests/i.test((err as Error).message)) throw err;
+      if (n >= tries || !/retry-after|toomanyrequests/i.test((err as Error).message)) throw err;
+      await wait(Math.min(15 * 2 ** (n - 1), 60));
     }
   }
 }
 
 async function up(ctx: Ctx, enabled: string[], progress: (m: string) => void): Promise<string> {
   const [cmd, prefix] = await docker(ctx);
-  await retryThrottled(() =>
-    ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d'], {
-      // The shell's variables beat the env file's
-      env: { COMPOSE_PROFILES: undefined },
-      onLine: progress,
-    }),
+  await retryThrottled(
+    () =>
+      ctx.sh.run(cmd, [...prefix, 'compose', '-p', PROJECT, '--env-file', envFile(ctx), '-f', composeFile(ctx), 'up', '-d'], {
+        // The shell's variables beat the env file's
+        env: { COMPOSE_PROFILES: undefined },
+        onLine: progress,
+      }),
+    (seconds) => {
+      progress(`The image registry is limiting downloads; trying again in ${seconds}s`);
+      return sleep(seconds * 1000);
+    },
   );
   return enabled.join(', ');
 }

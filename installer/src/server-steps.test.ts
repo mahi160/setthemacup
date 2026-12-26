@@ -213,17 +213,21 @@ test('stack: container names of the enabled profiles', () => {
 test('stack: a throttled pull is retried, a few times only; other failures are not', async () => {
   const run = async (failures: string[]) => {
     let calls = 0;
-    const ok = await retryThrottled(async () => {
-      const message = failures[calls++];
-      if (message) throw new Error(message);
-    }).then(() => true, () => false);
-    return [ok, calls];
+    const waits: number[] = [];
+    const ok = await retryThrottled(
+      async () => {
+        const message = failures[calls++];
+        if (message) throw new Error(message);
+      },
+      async (seconds) => waits.push(seconds),
+    ).then(() => true, () => false);
+    return [ok, calls, waits];
   };
   const throttled = 'error from registry: retry-after: 157.058µs, allowed: 44000/minute';
-  assert.deepEqual(await run([]), [true, 1]);
-  assert.deepEqual(await run([throttled, 'toomanyrequests: slow down']), [true, 3]);
-  assert.deepEqual(await run([throttled, throttled, throttled]), [false, 3]);
-  assert.deepEqual(await run(['port is already allocated']), [false, 1]);
+  assert.deepEqual(await run([]), [true, 1, []]);
+  assert.deepEqual(await run([throttled, 'toomanyrequests: slow down']), [true, 3, [15, 30]]);
+  assert.deepEqual(await run(Array(6).fill(throttled)), [false, 6, [15, 30, 60, 60, 60]]);
+  assert.deepEqual(await run(['port is already allocated']), [false, 1, []]);
 });
 
 test('nvim: linux keeps the committed lockfile, macOS updates it', async () => {
