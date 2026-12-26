@@ -276,7 +276,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         <div class="step-body">
           <h3>Tailscale + SSH <code class="step-id">--only access</code> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Tailscale login, SSH server with your GitHub keys, password login off</p>
-          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys of the GitHub account you logged in to (<code>github.com/&lt;login&gt;.keys</code>) to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li></ul>
+          <ul><li>Enables <code>sshd</code> and <code>tailscaled</code>; runs <code>tailscale up</code> if logged out (prints a URL)</li><li>Adds the keys of the GitHub account you logged in to (<code>github.com/&lt;login&gt;.keys</code>) to <code>authorized_keys</code>, removing none</li><li>Turns password and root SSH login off, only when <code>authorized_keys</code> has a key from another machine</li><li>With <code>server.tailnetPasswords</code>: password login stays allowed from Tailscale addresses only</li></ul>
           
         </div>
       </li>

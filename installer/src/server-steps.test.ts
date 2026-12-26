@@ -549,3 +549,13 @@ test('host: nothing unless asked; samba shares the data folder, cockpit enables 
   assert.ok((await sudo({ samba: true, dataDir: '/mnt/data' })).includes('sudo -A systemctl enable --now smb'));
   assert.match(smbConf('/mnt/data', 'me'), /\[data\]\npath = \/mnt\/data\nvalid users = me\n/);
 });
+
+test('access: a password rule for Tailscale only when asked', async () => {
+  const written = async (server: Record<string, unknown>) => {
+    const { ctx, ran } = fake(github(key(1)), server);
+    await access.run(ctx);
+    return ran.some((c) => c.includes('90-tailscale-password'));
+  };
+  assert.equal(await written({}), false);
+  assert.equal(await written({ tailnetPasswords: true }), true);
+});

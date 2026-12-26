@@ -120,7 +120,8 @@ You don't have to write anything by hand: the first run asks and saves a `config
     "resticRepo": "s3:s3.example.com/your-bucket",
     "resticPaths": "",
     "samba": false,
-    "cockpit": false
+    "cockpit": false,
+    "tailnetPasswords": false
   }
 }
 ```
@@ -139,6 +140,7 @@ You don't have to write anything by hand: the first run asks and saves a `config
 | `resticPaths` | Extra folders to upload, comma-separated |
 | `samba` | `true` shares `dataDir` over Samba with your user; set the password once with `sudo smbpasswd -a $USER` (`false`) |
 | `cockpit` | `true` adds Cockpit on port 9090 and the virtual machine tools (`false`) |
+| `tailnetPasswords` | `true` keeps SSH password login for Tailscale addresses, for apps without a key; every other address needs a key (`false`) |
 
 Your git identity comes from `private.env` (`GIT_NAME`, `GIT_EMAIL`), asked once on the first run; a `git` block in `config.json` overrides it.
 

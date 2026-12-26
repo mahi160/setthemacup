@@ -14,7 +14,7 @@ export type Config = {
   flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
-  /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir means a folder under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated; samba shares dataDir, cockpit adds the web page and VM tools. */
+  /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir means a folder under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated; samba shares dataDir, cockpit adds the web page and VM tools; tailnetPasswords allows SSH passwords from Tailscale. */
   server: {
     personal: boolean;
     dataDir: string;
@@ -28,6 +28,7 @@ export type Config = {
     resticPaths: string;
     samba: boolean;
     cockpit: boolean;
+    tailnetPasswords: boolean;
   };
 };
 
@@ -56,6 +57,7 @@ const DEFAULTS: Config = {
     resticPaths: '',
     samba: false,
     cockpit: false,
+    tailnetPasswords: false,
   },
 };
 

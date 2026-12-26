@@ -3,10 +3,15 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
 import type { Ctx, Step } from '../types.ts';
+import { rootFile } from './stack.ts';
 
 /** sshd takes the first value it reads: this must sort before other drop-ins (cloud-init's 50-) */
 const DROPIN = '/etc/ssh/sshd_config.d/00-keys-only.conf';
 const KEYS_ONLY = '# Written by setthemacup\nPasswordAuthentication no\nPermitRootLogin no\n';
+
+/** A Match block beats the global keys-only setting, for Tailscale's addresses alone */
+const TAILNET = '/etc/ssh/sshd_config.d/90-tailscale-password.conf';
+const TAILNET_PASSWORDS = 'Match Address 100.64.0.0/10,fd7a:115c:a1e0::/48\n    PasswordAuthentication yes\n';
 
 /** Accepted key types and how many fields their blob has. No ssh-dss: sshd refuses it. */
 const KEY_FIELDS: Record<string, number> = {
@@ -109,6 +114,23 @@ async function keysOnly(ctx: Ctx): Promise<void> {
   }
 }
 
+async function tailnetPasswords(ctx: Ctx): Promise<string> {
+  if (!ctx.config.server.tailnetPasswords) {
+    if (!exists(TAILNET)) return 'off';
+    await ctx.sh.run('sudo', ['-A', 'rm', '-f', TAILNET]);
+  } else {
+    await rootFile(ctx, TAILNET, TAILNET_PASSWORDS);
+    try {
+      await ctx.sh.run('sudo', ['-A', 'sshd', '-t']);
+    } catch (err) {
+      await ctx.sh.run('sudo', ['-A', 'rm', '-f', TAILNET], { allowFail: true });
+      throw err;
+    }
+  }
+  await ctx.sh.run('sudo', ['-A', 'systemctl', 'reload', 'sshd']);
+  return ctx.config.server.tailnetPasswords ? 'allowed over Tailscale' : 'off';
+}
+
 async function loggedIn(ctx: Ctx): Promise<boolean> {
   const r = await ctx.sh.capture('tailscale', ['status', '--json']);
   return r.ok && ['Running', 'Stopped', 'Starting', 'NeedsMachineAuth'].includes(JSON.parse(r.stdout).BackendState);
@@ -123,6 +145,7 @@ export const access: Step = {
     'Enables `sshd` and `tailscaled`; runs `tailscale up` if logged out (prints a URL)',
     'Adds the keys of the GitHub account you logged in to (`github.com/<login>.keys`) to `authorized_keys`, removing none',
     'Turns password and root SSH login off, only when `authorized_keys` has a key from another machine',
+    'With `server.tailnetPasswords`: password login stays allowed from Tailscale addresses only',
   ],
 
   async check(ctx) {
@@ -130,7 +153,9 @@ export const access: Step = {
     if (!(await ctx.sh.ok('systemctl', ['is-enabled', 'sshd', 'tailscaled']))) todo.push('services');
     if (!(await loggedIn(ctx))) todo.push('tailscale login');
     if (readText(DROPIN) !== KEYS_ONLY) todo.push('password login still on');
-    if (!todo.length) return { state: 'done', detail: 'keys only' };
+    const tailnet = ctx.config.server.tailnetPasswords;
+    if ((readText(TAILNET) === TAILNET_PASSWORDS) !== tailnet) todo.push('Tailscale password rule');
+    if (!todo.length) return { state: 'done', detail: tailnet ? 'keys, passwords over Tailscale' : 'keys only' };
     return { state: todo.length === 3 ? 'missing' : 'partial', detail: todo.join(', ') };
   },
 
@@ -165,6 +190,7 @@ export const access: Step = {
       await keysOnly(ctx);
       return 'password login off';
     });
+    await ctx.task('SSH: passwords over Tailscale', () => tailnetPasswords(ctx));
   },
 
   async nextSteps(ctx) {
