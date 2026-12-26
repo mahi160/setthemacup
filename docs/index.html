@@ -197,7 +197,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   <main>
 <section id="run" aria-labelledby="run-h">
     <header class="sec-head"><p class="eyebrow">The run</p><h2 id="run-h">The steps, in run order</h2>
-    <p class="lede">11 run on macOS, 13 on an Arch server; the tags say which. You answer everything in the first few minutes: your password, the checklist, a GitHub login (in Brave on a Mac, with a code on a server, which also asks for a Tailscale login) and SSH passphrases. Then it runs on its own. Homebrew (macOS) or System packages (Arch) always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
+    <p class="lede">11 run on macOS, 14 on an Arch server; the tags say which. You answer everything in the first few minutes: your password, the checklist, a GitHub login (in Brave on a Mac, with a code on a server, which also asks for a Tailscale login) and SSH passphrases. Then it runs on its own. Homebrew (macOS) or System packages (Arch) always runs; everything else is a checkbox, all on by default. Each step checks what's already done, so running it again only fills the gaps.</p></header>
     <ol class="steps">
       <li class="step" id="step-system">
         <div class="step-n" aria-hidden="true">01</div>
@@ -316,8 +316,17 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
           
         </div>
       </li>
-      <li class="step" id="step-nvim">
+      <li class="step" id="step-host">
         <div class="step-n" aria-hidden="true">14</div>
+        <div class="step-body">
+          <h3>Samba + Cockpit <code class="step-id">--only host</code> <span class="tag tag-soft">Arch</span></h3>
+          <p class="step-sum">Optional file share of the data folder, and the Cockpit web page with virtual machines</p>
+          <ul><li>With <code>server.samba</code>: installs Samba and shares <code>server.dataDir</code> with your user; an existing <code>smb.conf</code> is kept as <code>smb.conf.orig</code></li><li>With <code>server.cockpit</code>: installs Cockpit and the VM tools (libvirt, QEMU) and enables them on port 9090</li><li>Both are off by default; turning one off later removes nothing</li></ul>
+          
+        </div>
+      </li>
+      <li class="step" id="step-nvim">
+        <div class="step-n" aria-hidden="true">15</div>
         <div class="step-body">
           <h3>Neovim <code class="step-id">--only nvim</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">LazyVim plugins synced headlessly</p>
@@ -326,7 +335,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-ai">
-        <div class="step-n" aria-hidden="true">15</div>
+        <div class="step-n" aria-hidden="true">16</div>
         <div class="step-body">
           <h3>AI skills <code class="step-id">--only ai</code> <span class="tag tag-soft">macOS</span> <span class="tag tag-soft">Arch</span></h3>
           <p class="step-sum">Agent skills for pi (pi itself is a pnpm global under CLI tools)</p>
@@ -335,7 +344,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-extras">
-        <div class="step-n" aria-hidden="true">16</div>
+        <div class="step-n" aria-hidden="true">17</div>
         <div class="step-body">
           <h3>Extras <code class="step-id">--only extras</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Helper commands, scheduled cleanup jobs; optional: Pokemon background, pi icon, SMB auto-mount</p>
@@ -344,7 +353,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-flowd">
-        <div class="step-n" aria-hidden="true">17</div>
+        <div class="step-n" aria-hidden="true">18</div>
         <div class="step-body">
           <h3>flowd <code class="step-id">--only flowd</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Coding-time tracker: install fw, restore the journal, AI summaries with Haiku</p>
@@ -353,7 +362,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-apps">
-        <div class="step-n" aria-hidden="true">18</div>
+        <div class="step-n" aria-hidden="true">19</div>
         <div class="step-body">
           <h3>GUI apps <code class="step-id">--only apps</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">Ghostty, Brave, Tinycast, Slack, OrbStack, fonts, … (Homebrew casks)</p>
@@ -362,7 +371,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
         </div>
       </li>
       <li class="step" id="step-macos">
-        <div class="step-n" aria-hidden="true">19</div>
+        <div class="step-n" aria-hidden="true">20</div>
         <div class="step-body">
           <h3>macOS settings <code class="step-id">--only macos</code> <span class="tag tag-soft">macOS</span></h3>
           <p class="step-sum">106 system defaults (Dock, Finder, keyboard, trackpad, …), Caps Lock → Control, display scaling</p>
@@ -429,7 +438,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 
 Steps: system (Linux), homebrew, cli, private, server (Linux), dotfiles, git,
        disk (Linux), access (Linux), restore (Linux), stack (Linux), backup (Linux),
-       monitor (Linux), nvim, ai, extras, flowd, apps, macos</pre></section>
+       monitor (Linux), host (Linux), nvim, ai, extras, flowd, apps, macos</pre></section>
   </main>
 </div>
 <footer><div class="wrap"><span>Generated from the installer's own data with <code>pnpm run docs</code>.</span><a href="https://github.com/mahi160/setthemacup">github.com/mahi160/setthemacup</a></div></footer>

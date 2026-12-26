@@ -13,6 +13,7 @@ import { disk, fstabAddition } from './steps/disk.ts';
 import { dotfiles } from './steps/dotfiles.ts';
 import { gitSsh } from './steps/git-ssh.ts';
 import { DISK_SCRIPT, monitor } from './steps/monitor.ts';
+import { host, smbConf } from './steps/host.ts';
 import { neovim, syncPlugins } from './steps/neovim.ts';
 import { restore, restoreFailed } from './steps/restore.ts';
 import { githubIdentity, privateFields } from './steps/private.ts';
@@ -74,7 +75,7 @@ test("kernel: a reboot is needed only when the running kernel's modules are gone
 });
 
 /** A ctx on a temp home whose commands are only recorded; `reply` fakes their output */
-function fake(reply: (command: string) => { ok?: boolean; stdout?: string } = () => ({}), server: Record<string, string> = {}) {
+function fake(reply: (command: string) => { ok?: boolean; stdout?: string } = () => ({}), server: Record<string, unknown> = {}) {
   const home = mkdtempSync(join(tmpdir(), 'access-'));
   const file = join(home, 'c.json');
   writeFileSync(file, JSON.stringify({ git: { name: 'someone' }, server: { profiles: '', ...server } }));
@@ -535,4 +536,16 @@ test('personal false: git reads the identity without the stowed config, and no s
   await gitSsh.run(ctx);
   assert.ok(ran.includes('git config --global --add include.path ~/.gitconfig.local'));
   assert.ok(!ran.some((c) => c.startsWith('stow')));
+});
+
+test('host: nothing unless asked; samba shares the data folder, cockpit enables its sockets', async () => {
+  const sudo = async (server: Record<string, unknown>) => {
+    const { ctx, ran } = fake(undefined, server);
+    await host.run(ctx);
+    return ran.filter((c) => c.startsWith('sudo') && c.includes('systemctl'));
+  };
+  assert.deepEqual(await sudo({}), []);
+  assert.deepEqual(await sudo({ cockpit: true }), ['sudo -A systemctl enable --now cockpit.socket libvirtd.socket']);
+  assert.ok((await sudo({ samba: true, dataDir: '/mnt/data' })).includes('sudo -A systemctl enable --now smb'));
+  assert.match(smbConf('/mnt/data', 'me'), /\[data\]\npath = \/mnt\/data\nvalid users = me\n/);
 });

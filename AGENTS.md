@@ -74,6 +74,7 @@ Run order is `installer/src/steps/index.ts`. Homebrew (macOS) or System packages
 | `stack` | Server stack | Arch | Docker, env file, `compose up -d`, weekly image prune |
 | `backup` | Backups | Arch | root-owned copy of `server/backup.sh`, daily timer, 7 kept; with `server.resticRepo`, `server/offsite.sh` uploads with restic after it |
 | `monitor` | Monitoring | Arch | `smartd`, monthly btrfs scrub, ntfy messages when `server.ntfyUrl` is set |
+| `host` | Samba + Cockpit | Arch | with `server.samba`: share of `server.dataDir`; with `server.cockpit`: Cockpit and the VM tools |
 | `nvim` | Neovim | both | LazyVim headless sync + clean |
 | `ai` | AI skills | both | skills from `data/skills.json` (`--agent pi` → `~/.agents/skills`) |
 | `extras` | Extras | macOS | link `bin/*`, compile Swift, menu bar app (`installer/swift/menubar.swift`: VPN toggle, caffeinate cup), Pokemon bg, pi icon, SMB + scheduled LaunchAgents (`com.setthemacup.*`: daily sync, weekly cleanup) |

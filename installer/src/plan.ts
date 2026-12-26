@@ -74,5 +74,5 @@ Usage: setup [options]
 
 Steps: system (Linux), homebrew, cli, private, server (Linux), dotfiles, git,
        disk (Linux), access (Linux), restore (Linux), stack (Linux), backup (Linux),
-       monitor (Linux), nvim, ai, extras, flowd, apps, macos
+       monitor (Linux), host (Linux), nvim, ai, extras, flowd, apps, macos
 Details: https://mahi160.github.io/setthemacup/`;
