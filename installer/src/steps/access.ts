@@ -3,7 +3,6 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { exists, plural, readText, writeFile } from '../lib/fs.ts';
 import type { Ctx, Step } from '../types.ts';
-import { rootFile } from './stack.ts';
 
 /** sshd takes the first value it reads: this must sort before other drop-ins (cloud-init's 50-) */
 const DROPIN = '/etc/ssh/sshd_config.d/00-keys-only.conf';
@@ -114,21 +113,26 @@ async function keysOnly(ctx: Ctx): Promise<void> {
   }
 }
 
+/** Read through the shell, so tests don't see this machine's files; the file is world readable */
+const tailnetRule = async (ctx: Ctx) => (await ctx.sh.capture('cat', [TAILNET])).stdout === TAILNET_PASSWORDS;
+
 async function tailnetPasswords(ctx: Ctx): Promise<string> {
-  if (!ctx.config.server.tailnetPasswords) {
-    if (!exists(TAILNET)) return 'off';
-    await ctx.sh.run('sudo', ['-A', 'rm', '-f', TAILNET]);
-  } else {
-    await rootFile(ctx, TAILNET, TAILNET_PASSWORDS);
+  const wanted = ctx.config.server.tailnetPasswords;
+  if (wanted === (await tailnetRule(ctx))) return wanted ? 'allowed over Tailscale' : 'off';
+  const remove = () => ctx.sh.run('sudo', ['-A', 'rm', '-f', TAILNET], { allowFail: true });
+  if (!wanted) await remove();
+  else {
     try {
+      await ctx.sh.run('sudo', ['-A', 'dd', `of=${TAILNET}`, 'status=none'], { input: TAILNET_PASSWORDS });
+      await ctx.sh.run('sudo', ['-A', 'chmod', '644', TAILNET]);
       await ctx.sh.run('sudo', ['-A', 'sshd', '-t']);
     } catch (err) {
-      await ctx.sh.run('sudo', ['-A', 'rm', '-f', TAILNET], { allowFail: true });
+      await remove();
       throw err;
     }
   }
   await ctx.sh.run('sudo', ['-A', 'systemctl', 'reload', 'sshd']);
-  return ctx.config.server.tailnetPasswords ? 'allowed over Tailscale' : 'off';
+  return wanted ? 'allowed over Tailscale' : 'off';
 }
 
 async function loggedIn(ctx: Ctx): Promise<boolean> {
@@ -154,7 +158,7 @@ export const access: Step = {
     if (!(await loggedIn(ctx))) todo.push('tailscale login');
     if (readText(DROPIN) !== KEYS_ONLY) todo.push('password login still on');
     const tailnet = ctx.config.server.tailnetPasswords;
-    if ((readText(TAILNET) === TAILNET_PASSWORDS) !== tailnet) todo.push('Tailscale password rule');
+    if ((await tailnetRule(ctx)) !== tailnet) todo.push('Tailscale password rule');
     if (!todo.length) return { state: 'done', detail: tailnet ? 'keys, passwords over Tailscale' : 'keys only' };
     return { state: todo.length === 3 ? 'missing' : 'partial', detail: todo.join(', ') };
   },
