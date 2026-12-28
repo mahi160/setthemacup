@@ -23,7 +23,6 @@ export const keybinds: Record<string, Keybind[]> = {
     { keys: 'C-a /', action: 'List every pi with status and preview (Enter jumps)' },
     { keys: 'Alt-p', action: 'Popup shell in the current directory' },
     { keys: 'Alt-o', action: 'Ask pi a quick question (popup)' },
-    { keys: 'Alt-j', action: 'Toggle private journal / planning: Today, Resume, Inbox, What now? (popup)' },
     { keys: 'Alt-n / Alt-l', action: 'Quick note / quick learning (popup)' },
   ],
   Ghostty: [

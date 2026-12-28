@@ -11,7 +11,7 @@ export type Config = {
   work: { dir: string; gitName: string; gitEmail: string; sshKey: string };
   /** SMB shares to auto-mount: name "smb://host/share" */
   smb: Record<string, string>;
-  flowd: { journalRemote: string; machine: string; privateJournalVaultDir: string };
+  flowd: { journalRemote: string; machine: string };
   /** Personal extras, off by default: a disabled feature's step, helpers and LaunchAgents are skipped */
   features: { flowd: boolean; vpn: boolean; pokemon: boolean; display: boolean; piNotifyIcon: boolean; claudeTmux: boolean };
   /** Home server (Linux). personal: also set up the repo author's shell, editor and AI tools; dataDisk is a filesystem UUID; empty backupDir means a folder under dataDir, empty ntfyUrl means no messages, empty resticRepo no off-site backup; resticPaths is comma-separated; samba shares dataDir, cockpit adds the web page and VM tools; tailnetPasswords allows SSH passwords from Tailscale. */
@@ -42,7 +42,7 @@ const DEFAULTS: Config = {
   git: { name: '', email: '' },
   work: { dir: '~/Documents/Coding/Work', gitName: '', gitEmail: '', sshKey: 'work_ed25519' },
   smb: {},
-  flowd: { journalRemote: '', machine: 'macbook', privateJournalVaultDir: '' },
+  flowd: { journalRemote: '', machine: 'macbook' },
   features: { flowd: false, vpn: false, pokemon: false, display: false, piNotifyIcon: false, claudeTmux: false },
   server: {
     personal: false,
