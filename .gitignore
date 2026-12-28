@@ -32,6 +32,7 @@ dotfiles/pi/.pi/agent/trust.json
 **/.pi/agent/tmp/
 **/.pi/agent/models-store.json
 **/.pi/agent/web-search-cache/
+**/.pi/agent/pi-web-access/
 
 # pi-stats database
 **/.pi/agent/pi-stats.db*
