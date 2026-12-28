@@ -7,7 +7,7 @@
       "command": "pnpm",
       "args": [
         "dlx",
-        "chrome-devtools-mcp@1.11.0",
+        "chrome-devtools-mcp@1.17.0",
         "--executablePath",
         "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
       ]

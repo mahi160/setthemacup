@@ -54,6 +54,9 @@
       "openai-codex/gpt-6.2-sol": {
         "reserveTokens": 250000
       },
+      "openai-codex/gpt-6.1-terra": {
+        "reserveTokens": 250000
+      },
       "tokensbd/openai/gpt-6-luna": {
         "reserveTokens": 850000
       },
@@ -69,8 +72,7 @@
     }
   },
   "packages": [
-    "npm:pi-web-access@0.33.0",
-    "npm:pi-fzf-files@0.2.0"
+    "npm:pi-web-access@0.49.0"
   ],
   "extensions": [
     "extensions/pi-claude/index.ts",

@@ -50,8 +50,6 @@ dotfiles/zsh/.config/zsh/plugins/
 
 # Machine-local zsh aliases (auto-sourced by OMZ)
 dotfiles/zsh/.config/zsh/local.zsh
-# pi-fzf-files frecency state (contains local project paths)
-**/.pi/agent/fzf-files/
 # Private values live outside the repo (~/.config/setthemacup/private.env)
 private.env
 
