@@ -3,15 +3,6 @@
     "context7": {
       "url": "https://mcp.context7.com/mcp"
     },
-    "open-pencil": {
-      "command": "pnpm",
-      "args": [
-        "--silent",
-        "--package=@open-pencil/mcp@0.17.0-beta.4",
-        "dlx",
-        "openpencil-mcp"
-      ]
-    },
     "chrome-devtools": {
       "command": "pnpm",
       "args": [

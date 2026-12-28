@@ -85,7 +85,7 @@
     "extensions/pi-stats/index.ts",
     "extensions/pi-title/index.ts"
   ],
-  "lastChangelogVersion": "1.11.0",
+  "lastChangelogVersion": "1.12.0",
   "modelThinkingLevels": {
     "anthropic/claude-haiku-5-5": "medium",
     "anthropic/claude-sonnet-5-6": "high",

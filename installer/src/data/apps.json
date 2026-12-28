@@ -27,7 +27,6 @@
     {"name":"openjdk@17","category":"Inbox","desc":"Development kit for the Java programming language"},
     {"name":"actionlint","category":"Inbox","desc":"Static checker for GitHub Actions workflow files"},
     {"name":"uv","category":"System","desc":"Python environments; runs the `vpn` DNS helper"},
-    {"name":"espeak-ng","category":"Inbox","desc":"Speech synthesizer that supports more than hundred languages and accents"},
     {"name":"emscripten","category":"Inbox","desc":"LLVM bytecode to JavaScript compiler"},
     {"name":"ghidra","category":"Inbox","desc":"Multi-platform software reverse engineering framework"},
     {"name":"git-filter-repo","category":"Inbox","desc":"Quickly rewrite git repository history"},
@@ -58,7 +57,6 @@
     {"name":"font-jetbrains-mono-nerd-font","category":"Fonts","desc":"JetBrains Mono Nerd Font (Ghostty)"},
     {"name":"android-platform-tools","category":"Inbox","desc":"Android SDK component"},
     {"name":"raycast","category":"Inbox","desc":"Control your tools with a few keystrokes"},
-    {"name":"claude-code","category":"Inbox","desc":"Terminal-based AI coding assistant"},
     {"name":"kitty","category":"Inbox","desc":"GPU-based terminal emulator"},
     {"name":"font-monaspace-nf","category":"Inbox","desc":"Monaspace coding typefaces patched with Nerd Fonts icons"},
     {"name":"affinity","category":"Inbox","desc":"Image editing and design software"}
