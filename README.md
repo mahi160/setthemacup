@@ -25,7 +25,7 @@ The same command on a minimal Arch install sets up a [home server](#arch-home-se
 | Homebrew | Always runs |
 | CLI tools | git, gh, neovim, tmux, fzf, lazygit, delta, ripgrep, fd, … plus pnpm globals (pi) |
 | Private settings | Restores your private values from your private GitHub repo (or asks once) |
-| Dotfiles + theme | oh-my-zsh, then zsh, git, ghostty, tmux, nvim, lazygit, fastfetch and pi configs via GNU stow |
+| Dotfiles + theme | oh-my-zsh, then zsh, git, ghostty, tmux, nvim, lazygit, fastfetch, pi and Pi Roam configs via GNU stow |
 | Git + SSH | Identity (personal + work via `includeIf`), SSH keys with Keychain passphrase, optional upload to GitHub |
 | Neovim | LazyVim plugins |
 | AI skills | Agent skills for pi |
