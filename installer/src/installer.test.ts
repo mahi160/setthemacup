@@ -50,7 +50,7 @@ test('linux hides macOS steps and explains --only on them', () => {
 
 test('dotfiles: ghostty and the extra helper links differ by platform', () => {
   const names = (platform: NodeJS.Platform) => packages(platform).map(([pkg]) => pkg);
-  assert.deepEqual(names('darwin'), ['zsh', 'git', 'ghostty', 'tmux', 'nvim', 'lazygit', 'fastfetch', 'pi', 'stow']);
+  assert.deepEqual(names('darwin'), ['zsh', 'git', 'ghostty', 'tmux', 'nvim', 'lazygit', 'fastfetch', 'pi', 'pi-roam', 'pi-roam-plugins', 'stow']);
   assert.deepEqual(names('linux'), names('darwin').filter((p) => p !== 'ghostty'));
   const ctx = { repo: join(import.meta.dirname, '../..'), config: { features: ALL_ON } } as Ctx;
   assert.deepEqual(helpers(ctx, 'darwin'), []);

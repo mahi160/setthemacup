@@ -16,6 +16,8 @@ const PACKAGES: [string, StowOptions?][] = [
   ['lazygit'],
   ['fastfetch'],
   ['pi'],
+  ['pi-roam', { noFolding: true }], // first: ~/.config/pi stays real, Pi Roam writes into it
+  ['pi-roam-plugins'], // each plugin folder is one link: Pi Roam skips other layouts
   ['stow'],
 ];
 
@@ -54,7 +56,7 @@ async function setupOnly(ctx: Ctx): Promise<void> {
 export const dotfiles: Step = {
   id: 'dotfiles',
   title: 'Dotfiles + theme',
-  summary: 'oh-my-zsh, then link zsh, git, tmux, nvim, lazygit, fastfetch, pi (and on macOS ghostty) configs',
+  summary: 'oh-my-zsh, then link zsh, git, tmux, nvim, lazygit, fastfetch, pi, pi-roam (and on macOS ghostty) configs',
   details: [
     'Clones oh-my-zsh to ~/.oh-my-zsh and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions into ~/.config/zsh/plugins',
     `Links dotfiles/{${PACKAGES.map(([p]) => p).join(',')}} into $HOME with GNU stow (ghostty on macOS only)`,
