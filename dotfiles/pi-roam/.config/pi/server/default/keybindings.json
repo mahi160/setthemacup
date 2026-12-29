@@ -1,0 +1,7 @@
+// Pi Roam keys, on top of the defaults. `mod` is Cmd on a Mac. Mirrors tmux's h j k l for moving between panes.
+{
+	"pi.layout.focus-left": { "add": ["mod+; h"] },
+	"pi.layout.focus-down": { "add": ["mod+; j"] },
+	"pi.layout.focus-up": { "add": ["mod+; k"] },
+	"pi.layout.focus-right": { "add": ["mod+; l"] }
+}
