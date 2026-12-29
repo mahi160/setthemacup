@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "setup.footer",
+	"version": "0.1.0",
+	"title": "Footer",
+	"description": "The terminal pi's footer in a session: tool counts, time, folder and branch above the composer; tokens, cost, context and model below."
+}

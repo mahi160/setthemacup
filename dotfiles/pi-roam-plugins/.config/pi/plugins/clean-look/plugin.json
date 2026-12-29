@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "setup.clean-look",
+	"version": "0.1.0",
+	"title": "Clean look",
+	"description": "A clean look for Pi Roam: Everforest dark colours, JetBrains Mono type and soft corners."
+}

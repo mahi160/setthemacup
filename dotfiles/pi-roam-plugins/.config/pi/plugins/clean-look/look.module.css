@@ -1,0 +1,85 @@
+/* Everforest dark on its hard background, with slightly brighter text for contrast, and the terminal's monospace
+ * type. Dark only, whatever the system says. On only while the plugin's hold sets data-clean-look. */
+:global(:root:root[data-clean-look]) {
+	color-scheme: dark;
+
+	--mono: "JetBrainsMono Nerd Font", "JetBrainsMono NF", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+	--primitive-font-family-mono: var(--mono);
+	--primitive-font-family-serif: var(--mono);
+	--primitive-font-family-sans-serif: var(--mono);
+	--semantic-font-family-ui: var(--mono);
+	--semantic-font-family-prose: var(--mono);
+	--semantic-font-family-code: var(--mono);
+
+	--semantic-dimension-radius-small: 0.25rem;
+	--semantic-dimension-radius-medium: 0.375rem;
+	--semantic-dimension-radius-large: 0.625rem;
+
+	--bg-dim: #1e2326;
+	--bg0: #272e33;
+	--bg1: #2e383c;
+	--bg2: #374145;
+	--bg3: #414b50;
+	--bg4: #495156;
+	--bg5: #5c6a72;
+	--fg: #e0d6bc;
+	--gray: #a7b2aa;
+	--red: #e67e80;
+	--orange: #e69875;
+	--yellow: #dbbc7f;
+	--green: #a7c080;
+	--aqua: #83c092;
+	--blue: #7fbbb3;
+	--purple: #d699b6;
+
+	--semantic-color-background-canvas: var(--bg-dim);
+	--semantic-color-background-surface: var(--bg0);
+	--semantic-color-background-fill-secondary: var(--bg2);
+	--semantic-color-background-fill-secondary-hover: var(--bg3);
+	--semantic-color-background-fill-secondary-active: var(--bg4);
+	--semantic-color-background-fill-ghost-hover: var(--bg2);
+	--semantic-color-background-fill-ghost-active: var(--bg3);
+	--semantic-color-background-fill-ghost-neutral-hover: var(--bg2);
+	--semantic-color-background-fill-ghost-neutral-active: var(--bg3);
+	--semantic-color-background-fill-selected: var(--bg3);
+	--semantic-color-background-fill-selected-hover: var(--bg4);
+	--semantic-color-background-fill-selected-active: var(--bg4);
+	--semantic-color-background-fill-primary: var(--green);
+	--semantic-color-background-fill-primary-hover: #83c092;
+	--semantic-color-background-fill-primary-active: #83c092;
+	--semantic-color-background-fill-secondary-positive: #3c4841;
+	--semantic-color-background-fill-secondary-negative: #493b40;
+	--semantic-color-background-fill-secondary-warning: #45443c;
+
+	--semantic-color-border-primary: var(--bg5);
+	--semantic-color-border-secondary: var(--bg4);
+	--semantic-color-border-edge: var(--bg4);
+	--semantic-color-focus-ring: var(--green);
+
+	--semantic-color-text-primary: var(--fg);
+	--semantic-color-text-secondary: var(--gray);
+	--semantic-color-text-on-primary-fill: var(--bg-dim);
+	--semantic-color-text-on-secondary-fill: var(--fg);
+	--semantic-color-text-link: var(--blue);
+	--semantic-color-text-positive: var(--green);
+	--semantic-color-text-negative: var(--red);
+	--semantic-color-text-warning: var(--yellow);
+	--semantic-color-text-information: var(--blue);
+	--semantic-color-icon-primary: var(--fg);
+	--semantic-color-icon-secondary: var(--gray);
+	--semantic-color-icon-on-primary-fill: var(--bg-dim);
+	--semantic-color-icon-link: var(--blue);
+	--semantic-color-icon-positive: var(--green);
+	--semantic-color-icon-negative: var(--red);
+	--semantic-color-icon-warning: var(--yellow);
+
+	--semantic-color-text-code: var(--aqua);
+	--semantic-color-text-code-comment: var(--gray);
+	--semantic-color-text-code-keyword: var(--red);
+	--semantic-color-text-code-function: var(--green);
+	--semantic-color-text-code-variable: var(--blue);
+	--semantic-color-text-code-string: var(--yellow);
+	--semantic-color-text-code-number: var(--purple);
+	--semantic-color-text-code-type: var(--aqua);
+	--semantic-color-text-code-punctuation: var(--gray);
+}

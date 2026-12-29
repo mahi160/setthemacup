@@ -1,0 +1,64 @@
+/* The terminal pi's footer around the session composer. */
+.row {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.25rem 2ch;
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Above the field: placed against the composer's panel, which keeps a line free for it. */
+.top {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: var(--composer-hang, 0);
+	overflow: hidden;
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+:global([data-composer]):has(.top) {
+	position: relative;
+	padding-block-start: calc(1lh + var(--semantic-dimension-space-padding-small));
+}
+
+/* The field between two green rules, as the terminal's editor. */
+:global([data-composer]):has(.top) :global([data-composer-field]) {
+	border-color: var(--semantic-color-text-positive);
+	border-inline-width: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+/* The text drawn as the terminal's, the composer's own pickers invisible over it to take the press. */
+.model {
+	position: relative;
+	margin-inline-start: auto;
+	white-space: nowrap;
+}
+
+.picker {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	justify-content: flex-end;
+	overflow: hidden;
+	opacity: 0;
+}
+
+.picker:focus-within {
+	background: var(--semantic-color-background-surface);
+	opacity: 1;
+}
+
+.warning {
+	color: var(--semantic-color-text-warning);
+}
+
+.negative {
+	color: var(--semantic-color-text-negative);
+}
